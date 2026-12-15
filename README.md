@@ -104,6 +104,8 @@ The optional config file is `~/.config/specto/config.json` (`$XDG_CONFIG_HOME/sp
 | `o` | fold or unfold all details blocks, passed checks, bot comments and resolved threads |
 | `t` | show or hide events (pushes, closes, review requests); shown on pull requests, hidden on tickets |
 | `Tab` | pull requests: switch between the conversation and the changed files |
+| `l` | list the tickets and pull requests linked or mentioned here; `Enter` opens one in place |
+| `Backspace` | go back to the previous ticket or pull request |
 | `r` | reload the ticket |
 | `q`, `Ctrl-c` | quit |
 

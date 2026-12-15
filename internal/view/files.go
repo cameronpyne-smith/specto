@@ -25,6 +25,7 @@ type changes struct {
 	files     []ticket.File
 	open      map[string]bool
 	tops      [2]int
+	restore   int
 }
 
 func (m *model) layoutFiles() {
@@ -49,6 +50,7 @@ func (m *model) layoutFiles() {
 
 func (m *model) requestFiles() {
 	m.changes.state = filesLoading
+	m.changes.restore = m.top
 	m.jobs = append(m.jobs, job{files: true, ref: m.ticket.Ref})
 }
 
@@ -88,6 +90,7 @@ func (m *model) filesLoaded(ref ticket.Ref, files []ticket.File, err error) {
 	}
 	if m.changes.showing {
 		m.layout()
+		m.scrollTo(m.changes.restore)
 	}
 }
 

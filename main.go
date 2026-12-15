@@ -171,6 +171,15 @@ func run(ctx context.Context, args []string, env environment) int {
 		}
 		opts.LoadImage = demo.LoadImage
 		opts.Files = func(context.Context, ticket.Ref) ([]ticket.File, error) { return demo.Files() }
+		opts.Open = func(_ context.Context, ref ticket.Ref) (ticket.Ticket, error) {
+			switch {
+			case ref.Repo.Name == "specto" && ref.Number == 1:
+				return demo.Ticket(time.Now()), nil
+			case ref.Repo.Name == "specto" && ref.Number == 2:
+				return demo.PullRequest(time.Now()), nil
+			}
+			return ticket.Ticket{}, fmt.Errorf("the demo has no %s", ref)
+		}
 	} else {
 		ref, branch, err := resolve(parsed, pullRequest, cfg)
 		if err != nil {
@@ -194,6 +203,7 @@ func run(ctx context.Context, args []string, env environment) int {
 			return env.fetch(ctx, target)
 		}
 		opts.Files = env.files
+		opts.Open = env.fetch
 		opts.LoadImage = func(ctx context.Context, url string) ([]byte, error) { return picture.Download(ctx, client, url) }
 	}
 

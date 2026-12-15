@@ -28,6 +28,7 @@ const (
 type Options struct {
 	Label     string
 	Fetch     func(context.Context) (ticket.Ticket, error)
+	Open      func(context.Context, ticket.Ref) (ticket.Ticket, error)
 	Files     func(context.Context, ticket.Ref) ([]ticket.File, error)
 	LoadImage func(context.Context, string) ([]byte, error)
 	Images    string
@@ -35,8 +36,9 @@ type Options struct {
 }
 
 type loaded struct {
-	ticket ticket.Ticket
-	err    error
+	ticket   ticket.Ticket
+	err      error
+	navigate bool
 }
 
 type filesResult struct {
@@ -103,15 +105,19 @@ func Run(parent context.Context, tty *term.Terminal, opts Options) error {
 
 	results := make(chan loaded, 1)
 	loading := false
-	load := func() {
+	load := func(fetch func(context.Context) (ticket.Ticket, error), navigate bool) bool {
 		if loading {
-			return
+			return false
 		}
 		loading = true
 		go func() {
-			t, err := opts.Fetch(ctx)
-			results <- loaded{t, err}
+			t, err := fetch(ctx)
+			results <- loaded{t, err, navigate}
 		}()
+		return true
+	}
+	open := func(ref ticket.Ref) func(context.Context) (ticket.Ticket, error) {
+		return func(ctx context.Context) (ticket.Ticket, error) { return opts.Open(ctx, ref) }
 	}
 
 	images := make(chan imageResult)
@@ -167,7 +173,7 @@ func Run(parent context.Context, tty *term.Terminal, opts Options) error {
 	}
 
 	measure()
-	load()
+	load(opts.Fetch, false)
 	query := askCellSize
 	if m.mode == modeUnknown {
 		query += askFeatures
@@ -186,9 +192,24 @@ func Run(parent context.Context, tty *term.Terminal, opts Options) error {
 			case actionQuit:
 				return true
 			case actionReload:
-				if m.ticket != nil {
+				if m.ticket == nil {
+					break
+				}
+				fetch := opts.Fetch
+				if opts.Open != nil {
+					fetch = open(m.ticket.Ref)
+				}
+				if load(fetch, false) {
 					m.message = "Reloading…"
-					load()
+				}
+			case actionOpen:
+				switch {
+				case opts.Open == nil:
+					m.message = "Opening links is not available here"
+				case load(open(m.target), true):
+					m.message = "Opening " + m.target.String() + "…"
+				default:
+					m.message = "Still loading; try again in a moment"
 				}
 			}
 		}
@@ -242,8 +263,13 @@ func Run(parent context.Context, tty *term.Terminal, opts Options) error {
 			switch {
 			case result.err != nil && m.ticket == nil:
 				return result.err
+			case result.err != nil && result.navigate:
+				m.message = "Could not open it: " + result.err.Error()
 			case result.err != nil:
 				m.message = "Reload failed: " + result.err.Error()
+			case result.navigate:
+				m.message = ""
+				m.opened(result.ticket)
 			default:
 				m.message = ""
 				m.setTicket(result.ticket)

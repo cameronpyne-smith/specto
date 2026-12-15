@@ -17,6 +17,7 @@ const (
 	actionNone action = iota
 	actionQuit
 	actionReload
+	actionOpen
 )
 
 const wheelLines = 3
@@ -35,6 +36,10 @@ type model struct {
 	events  bool
 	chosen  bool
 	changes changes
+	refs    []render.Reference
+	picker  *picker
+	history []visit
+	target  ticket.Ref
 
 	mode       imageMode
 	cellWidth  int
@@ -139,6 +144,8 @@ func (m *model) setTicket(t ticket.Ticket) {
 	if !m.chosen {
 		m.events = t.Kind == ticket.PullRequest
 	}
+	m.refs = render.References(t)
+	m.picker = nil
 	m.changes.state, m.changes.files = filesNone, nil
 	if t.Kind != ticket.PullRequest {
 		m.changes.showing = false
@@ -236,6 +243,9 @@ func (m *model) handle(event term.Event) action {
 		}
 		return actionNone
 	}
+	if m.picker != nil {
+		return m.handlePicker(event)
+	}
 	page, half := max(m.height()-1, 1), max(m.height()/2, 1)
 	switch event.Kind {
 	case term.Down:
@@ -256,6 +266,8 @@ func (m *model) handle(event term.Event) action {
 		m.scrollTo(m.maxTop())
 	case term.Tab:
 		m.switchView()
+	case term.Backspace:
+		m.back()
 	case term.Enter:
 		if m.changes.showing {
 			m.toggleFile()
@@ -319,6 +331,8 @@ func (m *model) handle(event term.Event) action {
 			if !m.changes.showing {
 				m.toggleEvents()
 			}
+		case 'l':
+			m.openPicker()
 		case 'r':
 			return actionReload
 		}
@@ -328,7 +342,7 @@ func (m *model) handle(event term.Event) action {
 
 func (m *model) position() string {
 	switch {
-	case m.ticket == nil || m.full != nil:
+	case m.ticket == nil || m.full != nil || m.picker != nil:
 		return ""
 	case m.maxTop() == 0:
 		return "All"
@@ -344,6 +358,9 @@ func (m *model) hints() []string {
 	if m.full != nil {
 		return []string{"Esc back"}
 	}
+	if m.picker != nil {
+		return []string{"j/k move · Enter open · Esc back", "Enter open · Esc back"}
+	}
 	if m.changes.showing {
 		return []string{
 			"j/k scroll · ]/[ file · n/N hunk · Enter fold file · o fold all · Tab conversation · q quit",
@@ -351,28 +368,44 @@ func (m *model) hints() []string {
 			"Tab conversation · q quit",
 		}
 	}
-	long, short := "j/k scroll · ]/[ comment", ""
+	var keys []string
 	if len(m.doc.Images) > 0 {
-		long += " · n/N image · Enter open"
-		short = "n/N image · Enter open · "
+		keys = append(keys, "n/N image", "Enter open")
 	}
 	if len(m.doc.Folds) > 0 {
-		long += " · o fold"
-		short += "o fold · "
+		keys = append(keys, "o fold")
 	}
 	if m.doc.Events > 0 {
-		long += " · t events"
+		keys = append(keys, "t events")
+	}
+	if len(m.refs) > 0 {
+		keys = append(keys, "l links")
+	}
+	var moves []string
+	if len(m.history) > 0 {
+		moves = append(moves, "Backspace back")
 	}
 	if m.ticket != nil && m.ticket.Kind == ticket.PullRequest && m.changes.available {
-		long += " · Tab files"
-		short += "Tab files · "
+		moves = append(moves, "Tab files")
 	}
-	return []string{long + " · r reload · q quit", short + "q quit"}
+	join := func(groups ...[]string) string {
+		var all []string
+		for _, group := range groups {
+			all = append(all, group...)
+		}
+		return strings.Join(all, " · ")
+	}
+	quit := []string{"q quit"}
+	return []string{
+		join([]string{"j/k scroll", "]/[ comment"}, keys, moves, []string{"r reload"}, quit),
+		join(keys, moves, quit),
+		join(moves, quit),
+	}
 }
 
 func (m *model) status() []render.Span {
 	muted := render.Style{Fg: render.ANSI(8)}
-	left := " " + m.label
+	left := " " + m.trail() + m.label
 	if m.changes.showing {
 		left += " · " + m.fileLabel()
 	}
@@ -434,6 +467,7 @@ func (m *model) frame() []byte {
 	muted := render.Style{Fg: render.ANSI(8)}
 	var runs []sixelRun
 	const loadingText = "loading image…"
+	var picked []render.Line
 
 	for row := range m.height() {
 		buf = clearRow(buf, row)
@@ -460,6 +494,14 @@ func (m *model) frame() []byte {
 				buf = render.AppendANSI(buf, halfBlocks(d.pixels, row-top))
 			case d.indexed != nil && row == top:
 				runs = append(runs, sixelRun{key: m.full.key, indexed: d.indexed, row: row, col: left, last: placement.Rows - 1})
+			}
+		case m.picker != nil:
+			if row == 0 {
+				picked = m.pickerLines()
+			}
+			if index := m.pickerTop() + row; index < len(picked) {
+				buf = append(buf, pad(m.margin())...)
+				buf = render.AppendANSI(buf, picked[index].Spans)
 			}
 		default:
 			index := m.top + row

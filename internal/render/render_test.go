@@ -777,3 +777,40 @@ func TestFilesView(t *testing.T) {
 		t.Errorf("a file without a patch: %+v", bare.Files[0])
 	}
 }
+
+func TestReferences(t *testing.T) {
+	now := time.Date(2026, 3, 8, 9, 15, 0, 0, time.UTC)
+	pr := demo.PullRequest(now)
+	pr.BodyHTML += `<p>Same cause as <a class="issue-link" href="https://github.com/cameronpyne-smith/specto/issues/7">#7</a>,
+		see <a href="https://github.com/Other/Repo/pull/9#discussion_r1">the earlier attempt</a>, <a href="https://example.com/x/y/issues/3">elsewhere</a>,
+		itself <a href="https://github.com/cameronpyne-smith/specto/pull/2">#2</a> and again <a href="https://github.com/cameronpyne-smith/SPECTO/issues/7#issuecomment-4">#7</a>.</p>`
+	pr.Timeline[5].Comment.BodyHTML += `<p><a href="https://github.com/cameronpyne-smith/specto/issues/8">cameronpyne-smith/specto#8</a></p>`
+	var got []string
+	for _, r := range References(pr) {
+		kind := "issue"
+		if r.Link.Kind == ticket.PullRequest {
+			kind = "pull"
+		}
+		got = append(got, fmt.Sprintf("%s: %s %s %q known=%v", r.Group, kind, r.Link.Ref, r.Link.Title, r.Known))
+	}
+	want := []string{
+		`Closes: issue cameronpyne-smith/specto#1 "Rendering test ticket (kitchen sink)" known=true`,
+		`Mentioned: issue cameronpyne-smith/tickets#31 "Wiring audit" known=true`,
+		`Mentioned: issue cameronpyne-smith/specto#7 "" known=false`,
+		`Mentioned: pull Other/Repo#9 "the earlier attempt" known=false`,
+		`Mentioned: issue cameronpyne-smith/specto#8 "" known=false`,
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("references\n got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	refs := References(pr)
+	if line := ReferenceLine(refs[0], pr.Ref, true, 80).Text(); line != "› #1 Rendering test ticket (kitchen sink) · issue, open" {
+		t.Errorf("selected line %q", line)
+	}
+	if line := ReferenceLine(refs[3], pr.Ref, false, 80).Text(); line != "  Other/Repo#9 the earlier attempt · pull request" {
+		t.Errorf("plain line %q", line)
+	}
+	if found := References(demo.Ticket(now)); len(found) != 0 {
+		t.Errorf("the demo ticket mentions %+v", found)
+	}
+}

@@ -420,3 +420,74 @@ func TestFilesViewIsOnlyForPullRequests(t *testing.T) {
 		t.Errorf("after reloading: %q", got)
 	}
 }
+
+func TestLinksListOpensInPlaceAndBackspaceReturns(t *testing.T) {
+	m := openDemoPullRequest(t, 110, 20)
+	if !strings.Contains(screen(m)[m.rows-1], "l links") {
+		t.Errorf("status %q", screen(m)[m.rows-1])
+	}
+	keys(m, "jjjj")
+	keys(m, "l")
+	got := screen(m)
+	if !strings.Contains(got[0], "Linked and mentioned in cameronpyne-smith/specto#2") || !strings.Contains(got[2], "Closes") ||
+		!strings.Contains(got[3], "› #1 Rendering test ticket") || !strings.Contains(got[6], "  cameronpyne-smith/tickets#31 Wiring audit · issue, closed") {
+		t.Fatalf("links list:\n%s", strings.Join(got, "\n"))
+	}
+	if !strings.Contains(got[m.rows-1], "Enter open") {
+		t.Errorf("status %q", got[m.rows-1])
+	}
+	keys(m, "jjj")
+	if !strings.Contains(screen(m)[6], "› cameronpyne-smith/tickets#31") {
+		t.Errorf("after moving down:\n%s", strings.Join(screen(m), "\n"))
+	}
+	keys(m, "k")
+	if act := keys(m, "\r"); act != actionOpen || m.target.String() != "cameronpyne-smith/specto#1" || m.picker != nil {
+		t.Fatalf("Enter gave action %v for %v", act, m.target)
+	}
+
+	m.opened(demo.Ticket(time.Time{}))
+	got = screen(m)
+	if m.top != 0 || !strings.Contains(got[0], "Rendering test ticket (kitchen sink)") || !strings.HasPrefix(got[m.rows-1], " ← 1 · cameronpyne-smith/specto#1") {
+		t.Fatalf("after opening:\n%s", strings.Join(got, "\n"))
+	}
+	keys(m, "jj\x7f")
+	got = screen(m)
+	if m.top != 4 || len(m.history) != 0 || !strings.HasPrefix(got[m.rows-1], " cameronpyne-smith/specto#2") || m.ticket.Kind != ticket.PullRequest {
+		t.Errorf("after going back, top %d:\n%s", m.top, strings.Join(got, "\n"))
+	}
+	keys(m, "\x7f")
+	if !strings.Contains(screen(m)[m.rows-1], "Nothing to go back to") {
+		t.Errorf("status %q", screen(m)[m.rows-1])
+	}
+
+	keys(m, "l")
+	keys(m, "q")
+	if m.picker != nil || m.ticket.Kind != ticket.PullRequest {
+		t.Error("q did not close the links list")
+	}
+	plain := sized(100, 20, 3)
+	keys(plain, "l")
+	if plain.picker != nil || !strings.Contains(screen(plain)[plain.rows-1], "Nothing is linked or mentioned here") {
+		t.Errorf("status %q", screen(plain)[plain.rows-1])
+	}
+}
+
+func TestGoingBackRestoresTheFilesView(t *testing.T) {
+	m := openDemoPullRequest(t, 110, 20)
+	keys(m, "\t")
+	deliverFiles(t, m)
+	keys(m, "]]")
+	top := m.top
+	m.opened(demo.Ticket(time.Time{}))
+	if m.changes.showing || len(m.takeJobs()) != 0 {
+		t.Fatal("the files view carried over to a ticket")
+	}
+	keys(m, "\x7f")
+	if !m.changes.showing {
+		t.Fatal("going back did not return to the files view")
+	}
+	deliverFiles(t, m)
+	if m.top != top || !strings.Contains(screen(m)[0], "old_log.md") {
+		t.Errorf("top %d, want %d:\n%s", m.top, top, strings.Join(screen(m), "\n"))
+	}
+}
