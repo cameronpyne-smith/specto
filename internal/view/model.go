@@ -125,6 +125,9 @@ func (m *model) resize(cols, rows int) {
 
 func (m *model) setTicket(t ticket.Ticket) {
 	m.ticket = &t
+	if t.Ref.Number > 0 {
+		m.label = t.Ref.String()
+	}
 	m.layout()
 }
 

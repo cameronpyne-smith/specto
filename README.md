@@ -4,9 +4,12 @@ Read GitHub issues and pull requests in the terminal: rendered markdown, inline 
 
 ```
 specto 123                                        number; repository from the config file or this folder
+specto repo#123                                   another repository of the same owner
 specto owner/repo#123
 specto https://github.com/owner/repo/issues/123   issue or pull request address
-specto --demo                                     built-in sample ticket, no network or token needed
+specto pr                                         pull request of the branch checked out here
+specto pr 45                                      pull request 45 of this folder's repository
+specto --demo                                     built-in sample ticket to check your styling setup, no network or token needed
 ```
 
 Linux only (including WSL).
@@ -68,6 +71,8 @@ The optional config file is `~/.config/specto/config.json` (`$XDG_CONFIG_HOME/sp
   - `"owner/code-repo": "owner/tickets-repo"`: in a clone of `owner/code-repo`, tickets come from `owner/tickets-repo`.
   - `"*"`: the repository to use everywhere else, whatever folder you are in.
   - Order of precedence: a repository named on the command line, then the entry for this folder's repository, then `"*"`, then this folder's own repository.
+  - `repo#123` takes its owner from `"*"` if that is set, otherwise from this folder's repository. Names are not case-sensitive.
+  - `specto pr` ignores these settings and always means this folder's own repository.
 - `images` is one of `auto` (default), `sixel`, `blocks` or `off`. Set it only if detection picks wrongly.
 
 ## Terminal setup

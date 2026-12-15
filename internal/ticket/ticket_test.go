@@ -68,7 +68,7 @@ func TestParse(t *testing.T) {
 	invalid := []string{
 		"", "   ", "0", "#0", "-5", "+5", "12a", "#", "abc",
 		"99999999999999999999",
-		"cam/specto", "cam/specto#", "cam/specto#x", "cam#12", "a/b/c#12",
+		"cam/specto", "cam/specto#", "cam/specto#x", "..#12", "a b#12", "a/b/c#12",
 		"https://gitlab.com/cam/specto/issues/42",
 		"https://github.com/cam/specto",
 		"https://github.com/cam/specto/discussions/42",
@@ -119,6 +119,9 @@ func TestResolve(t *testing.T) {
 		{"global applies outside a repository", Ref{Number: 1}, both, noFolder, platform},
 		{"folder used when nothing is configured", Ref{Number: 1}, nil, inFolder(app), app},
 		{"folder used when only other folders are mapped", Ref{Number: 1}, map[string]Repo{"x/y": platform}, inFolder(app), app},
+		{"bare repo takes its owner from global", Ref{Repo: Repo{Name: "Api"}, Number: 1}, both, inFolder(app), Repo{Owner: "work-org", Name: "Api"}},
+		{"bare repo takes its owner from global outside a repository", Ref{Repo: Repo{Name: "api"}, Number: 1}, both, noFolder, Repo{Owner: "work-org", Name: "api"}},
+		{"bare repo takes its owner from the folder without global", Ref{Repo: Repo{Name: "api"}, Number: 1}, map[string]Repo{"cam/app": appTickets}, inFolder(app), Repo{Owner: "cam", Name: "api"}},
 	}
 	for _, c := range cases {
 		got, err := Resolve(c.ref, c.tickets, c.folder)
@@ -154,5 +157,16 @@ func TestResolveFailsWithoutAnyRepository(t *testing.T) {
 		if !strings.Contains(err.Error(), part) {
 			t.Errorf("error %q does not mention %q", err, part)
 		}
+	}
+}
+
+func TestBareRepoParsesAndNeedsAnOwner(t *testing.T) {
+	ref, err := Parse("Remundo.Api#12")
+	if err != nil || ref != (Ref{Repo: Repo{Name: "Remundo.Api"}, Number: 12}) || ref.String() != "Remundo.Api#12" {
+		t.Fatalf("Parse = %+v, %v", ref, err)
+	}
+	_, err = Resolve(ref, nil, func() (Repo, error) { return Repo{}, errors.New("not inside a git repository") })
+	if err == nil || !strings.Contains(err.Error(), "no owner for Remundo.Api#12") {
+		t.Errorf("Resolve error = %v", err)
 	}
 }

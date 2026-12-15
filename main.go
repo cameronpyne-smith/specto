@@ -26,12 +26,18 @@ import (
 var version = "dev"
 
 const usage = `usage: specto <ticket>
+       specto pr [number]
 
 A ticket is one of:
   123                                        number, repository worked out from
                                              the config file or this folder
+  repo#123                                   owner taken from "*" in the config
+                                             file, or else from this folder
   owner/repo#123
   https://github.com/owner/repo/issues/123   issue or pull request address
+
+specto pr shows the pull request of the branch checked out in this folder;
+specto pr 45 shows pull request 45 of this folder's repository.
 
 options:
   --demo      show a built-in sample ticket, without using the network
@@ -47,12 +53,15 @@ const (
 
 type fetcher func(context.Context, ticket.Ref) (ticket.Ticket, error)
 
+type finder func(context.Context, ticket.Repo, string) (int, error)
+
 type viewer func(context.Context, view.Options) error
 
 type environment struct {
 	stdout io.Writer
 	stderr io.Writer
 	fetch  fetcher
+	find   finder
 	view   viewer
 }
 
@@ -60,7 +69,7 @@ const plainWidth = 80
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
-	env := environment{stdout: os.Stdout, stderr: os.Stderr, fetch: fetchFromGitHub}
+	env := environment{stdout: os.Stdout, stderr: os.Stderr, fetch: fetchFromGitHub, find: findOnGitHub}
 	if term.IsTerminal(os.Stdout) {
 		env.view = viewOnTerminal
 	}
@@ -75,6 +84,14 @@ func fetchFromGitHub(ctx context.Context, ref ticket.Ref) (ticket.Ticket, error)
 		return ticket.Ticket{}, err
 	}
 	return github.New(token).Fetch(ctx, ref)
+}
+
+func findOnGitHub(ctx context.Context, repo ticket.Repo, branch string) (int, error) {
+	token, err := github.Token(os.Getenv, github.GhAuthToken)
+	if err != nil {
+		return 0, err
+	}
+	return github.New(token).FindPullRequest(ctx, repo, branch)
 }
 
 func viewOnTerminal(ctx context.Context, opts view.Options) error {
@@ -106,9 +123,18 @@ func run(ctx context.Context, args []string, env environment) int {
 	}
 
 	var parsed ticket.Ref
+	pullRequest := !*showDemo && flags.NArg() > 0 && flags.Arg(0) == "pr"
 	switch {
 	case *showDemo && flags.NArg() == 0:
-	case !*showDemo && flags.NArg() == 1:
+	case pullRequest && flags.NArg() == 1:
+	case pullRequest && flags.NArg() == 2:
+		number, err := ticket.Parse(flags.Arg(1))
+		if err != nil || number.Repo != (ticket.Repo{}) {
+			fmt.Fprintf(stderr, "specto: %q is not a pull request number\n", flags.Arg(1))
+			return exitUsage
+		}
+		parsed.Number = number.Number
+	case !*showDemo && !pullRequest && flags.NArg() == 1:
 		var err error
 		if parsed, err = ticket.Parse(flags.Arg(0)); err != nil {
 			fmt.Fprintf(stderr, "specto: %v\n", err)
@@ -130,14 +156,27 @@ func run(ctx context.Context, args []string, env environment) int {
 		opts.Fetch = func(context.Context) (ticket.Ticket, error) { return demo.Ticket(time.Now()), nil }
 		opts.LoadImage = demo.LoadImage
 	} else {
-		ref, err := ticket.Resolve(parsed, cfg.Tickets, func() (ticket.Repo, error) { return gitrepo.Detect("") })
+		ref, branch, err := resolve(parsed, pullRequest, cfg)
 		if err != nil {
 			fmt.Fprintf(stderr, "specto: %v\n", err)
 			return exitFailure
 		}
 		client := &http.Client{Timeout: time.Minute}
 		opts.Label = ref.String()
-		opts.Fetch = func(ctx context.Context) (ticket.Ticket, error) { return env.fetch(ctx, ref) }
+		if branch != "" {
+			opts.Label = fmt.Sprintf("%s pull request for %s", ref.Repo, branch)
+		}
+		opts.Fetch = func(ctx context.Context) (ticket.Ticket, error) {
+			target := ref
+			if branch != "" {
+				number, err := env.find(ctx, ref.Repo, branch)
+				if err != nil {
+					return ticket.Ticket{}, err
+				}
+				target.Number = number
+			}
+			return env.fetch(ctx, target)
+		}
 		opts.LoadImage = func(ctx context.Context, url string) ([]byte, error) { return picture.Download(ctx, client, url) }
 	}
 
@@ -150,6 +189,24 @@ func run(ctx context.Context, args []string, env environment) int {
 		return exitFailure
 	}
 	return exitOK
+}
+
+func resolve(parsed ticket.Ref, pullRequest bool, cfg config.Config) (ref ticket.Ref, branch string, err error) {
+	folder := func() (ticket.Repo, error) { return gitrepo.Detect("") }
+	if !pullRequest {
+		ref, err = ticket.Resolve(parsed, cfg.Tickets, folder)
+		return ref, "", err
+	}
+	repo, err := folder()
+	if err != nil {
+		return ticket.Ref{}, "", fmt.Errorf("no repository for the pull request: %w", err)
+	}
+	if parsed.Number == 0 {
+		if branch, err = gitrepo.Branch(""); err != nil {
+			return ticket.Ref{}, "", fmt.Errorf("no branch to find a pull request for: %w", err)
+		}
+	}
+	return ticket.Ref{Repo: repo, Number: parsed.Number}, branch, nil
 }
 
 func printPlain(ctx context.Context, stdout io.Writer, opts view.Options) error {

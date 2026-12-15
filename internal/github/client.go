@@ -40,6 +40,7 @@ const details = `
 
 var query = fmt.Sprintf(`query($owner: String!, $name: String!, $number: Int!, $after: String, $details: Boolean!) {
   repository(owner: $owner, name: $name) {
+    nameWithOwner
     issueOrPullRequest(number: $number) {
       __typename
       ... on Issue {%s
@@ -69,6 +70,7 @@ type actor struct {
 }
 
 type node struct {
+	Repository  string    `json:"-"`
 	Typename    string    `json:"__typename"`
 	Title       string    `json:"title"`
 	URL         string    `json:"url"`
@@ -106,12 +108,16 @@ type node struct {
 	} `json:"comments"`
 }
 
+const branchQuery = `query($owner: String!, $name: String!, $branch: String!) {
+  repository(owner: $owner, name: $name) {
+    pullRequests(headRefName: $branch, first: 20, orderBy: {field: UPDATED_AT, direction: DESC}) {
+      nodes { number state }
+    }
+  }
+}`
+
 type response struct {
-	Data struct {
-		Repository *struct {
-			Item *node `json:"issueOrPullRequest"`
-		} `json:"repository"`
-	} `json:"data"`
+	Data   json.RawMessage `json:"data"`
 	Errors []struct {
 		Type    string `json:"type"`
 		Message string `json:"message"`
@@ -158,13 +164,61 @@ func (c *Client) page(ctx context.Context, ref ticket.Ref, after string) (*node,
 	if after != "" {
 		variables["after"] = after
 	}
+	var data struct {
+		Repository *struct {
+			NameWithOwner string `json:"nameWithOwner"`
+			Item          *node  `json:"issueOrPullRequest"`
+		} `json:"repository"`
+	}
+	if err := c.graphql(ctx, ref.String(), query, variables, &data); err != nil {
+		return nil, err
+	}
+	if data.Repository == nil || data.Repository.Item == nil {
+		return nil, fmt.Errorf("GitHub sent an empty answer for %s", ref)
+	}
+	data.Repository.Item.Repository = data.Repository.NameWithOwner
+	return data.Repository.Item, nil
+}
+
+func (c *Client) FindPullRequest(ctx context.Context, repo ticket.Repo, branch string) (int, error) {
+	subject := fmt.Sprintf("branch %s of %s", branch, repo)
+	variables := map[string]any{"owner": repo.Owner, "name": repo.Name, "branch": branch}
+	var data struct {
+		Repository *struct {
+			PullRequests struct {
+				Nodes []struct {
+					Number int    `json:"number"`
+					State  string `json:"state"`
+				} `json:"nodes"`
+			} `json:"pullRequests"`
+		} `json:"repository"`
+	}
+	if err := c.graphql(ctx, subject, branchQuery, variables, &data); err != nil {
+		return 0, err
+	}
+	if data.Repository == nil {
+		return 0, fmt.Errorf("GitHub sent an empty answer for %s", subject)
+	}
+	found := data.Repository.PullRequests.Nodes
+	if len(found) == 0 {
+		return 0, fmt.Errorf("no pull request for %s: %w", subject, ErrNotFound)
+	}
+	for _, pr := range found {
+		if pr.State == "OPEN" {
+			return pr.Number, nil
+		}
+	}
+	return found[0].Number, nil
+}
+
+func (c *Client) graphql(ctx context.Context, subject, query string, variables map[string]any, into any) error {
 	payload, err := json.Marshal(map[string]any{"query": query, "variables": variables})
 	if err != nil {
-		return nil, err
+		return err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.Endpoint, bytes.NewReader(payload))
 	if err != nil {
-		return nil, err
+		return err
 	}
 	req.Header.Set("Authorization", "bearer "+c.Token)
 	req.Header.Set("Content-Type", "application/json")
@@ -172,46 +226,52 @@ func (c *Client) page(ctx context.Context, ref ticket.Ref, after string) (*node,
 
 	res, err := c.HTTP.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("cannot reach GitHub: %w", err)
+		return fmt.Errorf("cannot reach GitHub: %w", err)
 	}
 	defer res.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(res.Body, maxResponseBytes))
 	if err != nil {
-		return nil, fmt.Errorf("cannot read GitHub's answer: %w", err)
+		return fmt.Errorf("cannot read GitHub's answer: %w", err)
 	}
 
 	var parsed response
 	parseErr := json.Unmarshal(body, &parsed)
 
 	if res.StatusCode == http.StatusUnauthorized {
-		return nil, fmt.Errorf("%w: check GITHUB_TOKEN or sign in again with gh auth login", ErrUnauthorized)
+		return fmt.Errorf("%w: check GITHUB_TOKEN or sign in again with gh auth login", ErrUnauthorized)
 	}
 	if res.StatusCode != http.StatusOK {
 		if parseErr == nil && parsed.Message != "" {
-			return nil, fmt.Errorf("GitHub answered %s: %s", res.Status, parsed.Message)
+			return fmt.Errorf("GitHub answered %s: %s", res.Status, parsed.Message)
 		}
-		return nil, fmt.Errorf("GitHub answered %s", res.Status)
+		return fmt.Errorf("GitHub answered %s", res.Status)
 	}
 	if parseErr != nil {
-		return nil, fmt.Errorf("GitHub sent an answer that is not JSON: %w", parseErr)
+		return fmt.Errorf("GitHub sent an answer that is not JSON: %w", parseErr)
 	}
 	if len(parsed.Errors) > 0 {
 		var messages []string
 		for _, e := range parsed.Errors {
 			if e.Type == "NOT_FOUND" {
-				return nil, fmt.Errorf("%s: %w, or your token cannot see it", ref, ErrNotFound)
+				return fmt.Errorf("%s: %w, or your token cannot see it", subject, ErrNotFound)
 			}
 			messages = append(messages, e.Message)
 		}
-		return nil, fmt.Errorf("GitHub refused the request for %s: %s", ref, strings.Join(messages, "; "))
+		return fmt.Errorf("GitHub refused the request for %s: %s", subject, strings.Join(messages, "; "))
 	}
-	if parsed.Data.Repository == nil || parsed.Data.Repository.Item == nil {
-		return nil, fmt.Errorf("GitHub sent an empty answer for %s", ref)
+	if len(parsed.Data) == 0 || string(parsed.Data) == "null" {
+		return fmt.Errorf("GitHub sent an empty answer for %s", subject)
 	}
-	return parsed.Data.Repository.Item, nil
+	if err := json.Unmarshal(parsed.Data, into); err != nil {
+		return fmt.Errorf("GitHub sent an unexpected answer for %s: %w", subject, err)
+	}
+	return nil
 }
 
 func convert(ref ticket.Ref, n *node) (ticket.Ticket, error) {
+	if repo, err := ticket.ParseRepo(n.Repository); err == nil {
+		ref.Repo = repo
+	}
 	result := ticket.Ticket{
 		Ref:       ref,
 		Title:     n.Title,

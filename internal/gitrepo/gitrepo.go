@@ -67,6 +67,17 @@ func Detect(dir string) (ticket.Repo, error) {
 	return repo, nil
 }
 
+func Branch(dir string) (string, error) {
+	out, err := git(dir, "symbolic-ref", "--quiet", "--short", "HEAD")
+	if branch := strings.TrimSpace(out); err == nil && branch != "" {
+		return branch, nil
+	}
+	if _, err := git(dir, "rev-parse", "--git-dir"); err != nil {
+		return "", errors.New("not inside a git repository")
+	}
+	return "", errors.New("no branch is checked out")
+}
+
 func git(dir string, args ...string) (string, error) {
 	cmd := exec.Command("git", args...)
 	cmd.Dir = dir

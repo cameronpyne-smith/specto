@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -28,6 +29,12 @@ func specto(t *testing.T, args ...string) result {
 		}
 		return ticket.Ticket{Ref: ref, Title: "A title", BodyHTML: "<p>The <em>body</em>.</p>"}, nil
 	}}
+	env.find = func(_ context.Context, repo ticket.Repo, branch string) (int, error) {
+		if branch != "feature/login" {
+			return 0, fmt.Errorf("no pull request for branch %s of %s", branch, repo)
+		}
+		return 77, nil
+	}
 	code := run(context.Background(), args, env)
 	return result{code, stdout.String(), stderr.String()}
 }
@@ -156,6 +163,53 @@ func TestDemoNeedsNoNetworkOrConfig(t *testing.T) {
 	for _, want := range []string{"Rendering test ticket (kitchen sink)", "Heading one", "The last comment. Short."} {
 		if !strings.Contains(got.stdout, want) {
 			t.Errorf("output does not contain %q", want)
+		}
+	}
+}
+
+func TestBareRepoTakesOwnerFromGlobalOrFolder(t *testing.T) {
+	configDir := isolate(t)
+	cloneOf(t, "git@github.com:cam/app.git")
+	if got := specto(t, "Api#12"); got.code != 0 || !strings.Contains(got.stdout, " · cam/Api#12 · ") {
+		t.Errorf("without config: %+v", got)
+	}
+	writeConfig(t, configDir, `{"tickets": {"*": "work-org/platform"}}`)
+	if got := specto(t, "Api#12"); got.code != 0 || !strings.Contains(got.stdout, " · work-org/Api#12 · ") {
+		t.Errorf("with global: %+v", got)
+	}
+}
+
+func TestPullRequestOfThisFolder(t *testing.T) {
+	configDir := isolate(t)
+	cloneOf(t, "git@github.com:cam/app.git")
+	writeConfig(t, configDir, `{"tickets": {"*": "work-org/platform", "cam/app": "cam/app-tickets"}}`)
+	if got := specto(t, "pr", "45"); got.code != 0 || !strings.Contains(got.stdout, " · cam/app#45 · ") {
+		t.Errorf("pr 45: %+v", got)
+	}
+
+	checkout := func(branch string) {
+		if out, err := exec.Command("git", "symbolic-ref", "HEAD", "refs/heads/"+branch).CombinedOutput(); err != nil {
+			t.Fatalf("git: %v\n%s", err, out)
+		}
+	}
+	checkout("feature/login")
+	if got := specto(t, "pr"); got.code != 0 || !strings.Contains(got.stdout, " · cam/app#77 · ") {
+		t.Errorf("pr on a branch with a pull request: %+v", got)
+	}
+	checkout("other")
+	if got := specto(t, "pr"); got.code != 1 || !strings.Contains(got.stderr, "no pull request for branch other of cam/app") {
+		t.Errorf("pr on a branch without one: %+v", got)
+	}
+}
+
+func TestPullRequestCommandFailures(t *testing.T) {
+	isolate(t)
+	if got := specto(t, "pr"); got.code != 1 || !strings.Contains(got.stderr, "not inside a git repository") {
+		t.Errorf("outside a repository: %+v", got)
+	}
+	for _, args := range [][]string{{"pr", "x"}, {"pr", "cam/app#4"}, {"pr", "4", "5"}} {
+		if got := specto(t, args...); got.code != 2 {
+			t.Errorf("specto %v: %+v", args, got)
 		}
 	}
 }

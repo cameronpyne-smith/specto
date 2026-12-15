@@ -354,3 +354,46 @@ func TestFetchRecordedIssue(t *testing.T) {
 		t.Errorf("got %d comments and a body of %d bytes", len(got.Comments), len(got.BodyHTML))
 	}
 }
+
+func TestFetchUsesGitHubsSpellingOfTheRepository(t *testing.T) {
+	answer := strings.Replace(fixture(t, "issue.json"), `"repository": {`, `"repository": { "nameWithOwner": "Example/LightHouse",`, 1)
+	client, _ := serve(t, always(200, answer))
+	got, err := client.Fetch(context.Background(), ref(12))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := (ticket.Repo{Owner: "Example", Name: "LightHouse"}); got.Ref.Repo != want || got.Ref.Number != 12 {
+		t.Errorf("ref %v, want %v#12", got.Ref, want)
+	}
+}
+
+func TestFindPullRequest(t *testing.T) {
+	repo := ticket.Repo{Owner: "example", Name: "lighthouse"}
+	found := func(nodes string) string {
+		return `{"data":{"repository":{"pullRequests":{"nodes":[` + nodes + `]}}}}`
+	}
+
+	client, requests := serve(t, always(200, found(`{"number":9,"state":"MERGED"},{"number":7,"state":"OPEN"},{"number":3,"state":"CLOSED"}`)))
+	number, err := client.FindPullRequest(context.Background(), repo, "feature/lamp")
+	if err != nil || number != 7 {
+		t.Fatalf("with an open one: %d, %v", number, err)
+	}
+	sent := (*requests)[0]
+	if sent.Variables["owner"] != "example" || sent.Variables["name"] != "lighthouse" || sent.Variables["branch"] != "feature/lamp" {
+		t.Errorf("variables %v", sent.Variables)
+	}
+	if !strings.Contains(sent.Query, "headRefName: $branch") {
+		t.Errorf("query does not filter by branch:\n%s", sent.Query)
+	}
+
+	client, _ = serve(t, always(200, found(`{"number":9,"state":"MERGED"},{"number":3,"state":"CLOSED"}`)))
+	if number, err := client.FindPullRequest(context.Background(), repo, "feature/lamp"); err != nil || number != 9 {
+		t.Errorf("without an open one: %d, %v", number, err)
+	}
+
+	client, _ = serve(t, always(200, found("")))
+	_, err = client.FindPullRequest(context.Background(), repo, "feature/lamp")
+	if !errors.Is(err, ErrNotFound) || !strings.Contains(err.Error(), "no pull request for branch feature/lamp of example/lighthouse") {
+		t.Errorf("with none: %v", err)
+	}
+}

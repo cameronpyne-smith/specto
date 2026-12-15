@@ -40,8 +40,8 @@ type Ref struct {
 }
 
 func (r Ref) String() string {
-	if r.Repo.IsZero() {
-		return "#" + strconv.Itoa(r.Number)
+	if r.Repo.Owner == "" {
+		return r.Repo.Name + "#" + strconv.Itoa(r.Number)
 	}
 	return r.Repo.String() + "#" + strconv.Itoa(r.Number)
 }
@@ -57,7 +57,7 @@ func Parse(arg string) (Ref, error) {
 
 func parse(arg string) (Ref, error) {
 	if arg == "" {
-		return Ref{}, fmt.Errorf("want 123, owner/repo#123 or a GitHub URL")
+		return Ref{}, fmt.Errorf("want 123, repo#123, owner/repo#123 or a GitHub URL")
 	}
 	if isURL(arg) {
 		return parseURL(arg)
@@ -67,12 +67,18 @@ func parse(arg string) (Ref, error) {
 		repoPart, numberPart = "", arg
 	}
 	var ref Ref
-	if repoPart != "" {
+	switch {
+	case repoPart == "":
+	case strings.Contains(repoPart, "/"):
 		repo, err := ParseRepo(repoPart)
 		if err != nil {
 			return Ref{}, err
 		}
 		ref.Repo = repo
+	case !namePattern.MatchString(repoPart) || repoPart == "." || repoPart == "..":
+		return Ref{}, fmt.Errorf("%q is not a repository name", repoPart)
+	default:
+		ref.Repo = Repo{Name: repoPart}
 	}
 	number, err := parseNumber(numberPart)
 	if err != nil {
@@ -139,10 +145,19 @@ func Key(repo Repo) string {
 }
 
 func Resolve(ref Ref, tickets map[string]Repo, folder func() (Repo, error)) (Ref, error) {
-	if !ref.Repo.IsZero() {
+	if ref.Repo.Owner != "" {
 		return ref, nil
 	}
 	folderRepo, folderErr := folder()
+	if ref.Repo.Name != "" {
+		owner := folderRepo.Owner
+		if repo, ok := tickets[Global]; ok {
+			owner = repo.Owner
+		} else if folderErr != nil {
+			return Ref{}, fmt.Errorf("no owner for %s: set %q in the config file, or run this inside a clone: %w", ref, Global, folderErr)
+		}
+		return Ref{Repo: Repo{Owner: owner, Name: ref.Repo.Name}, Number: ref.Number}, nil
+	}
 	if folderErr == nil {
 		if repo, ok := tickets[Key(folderRepo)]; ok {
 			return Ref{Repo: repo, Number: ref.Number}, nil

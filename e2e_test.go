@@ -130,7 +130,7 @@ func TestViewerInATerminal(t *testing.T) {
 	if !strings.Contains(rows[1], "Open issue · cameronpyne-smith/specto#1") {
 		t.Errorf("second row %q", rows[1])
 	}
-	if status := last(rows); !strings.HasPrefix(status, " demo") || !strings.HasSuffix(status, "Top") {
+	if status := last(rows); !strings.HasPrefix(status, " cameronpyne-smith/specto#1") || !strings.HasSuffix(status, "Top") {
 		t.Errorf("status row %q", status)
 	}
 
@@ -170,7 +170,7 @@ func TestViewerFollowsPaneSize(t *testing.T) {
 		}
 		got := p.wait(fmt.Sprintf("a redraw at %dx%d", cols, rows), func(got []string) bool {
 			status := last(got)
-			return len(got) == rows && strings.HasPrefix(status, " demo") && utf8.RuneCountInString(status) >= cols-1
+			return len(got) == rows && strings.HasPrefix(status, " cameronpyne-smith/spect") && utf8.RuneCountInString(status) >= cols-1
 		})
 		for i, row := range got {
 			if width := utf8.RuneCountInString(row); width > cols {
