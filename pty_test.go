@@ -158,7 +158,9 @@ func TestSixelImagesOnATerminalThatSupportsThem(t *testing.T) {
 	ft.wait("the full-pane view", func(output string) bool { return strings.Contains(output, "Esc back") })
 
 	ft.master.Write([]byte("q"))
-	ft.wait("the ticket again", func(output string) bool { return strings.Contains(output[strings.LastIndex(output, "Esc back"):], "n/N image") })
+	ft.wait("the ticket again", func(output string) bool {
+		return strings.Contains(output[strings.LastIndex(output, "Esc back"):], "n/N image")
+	})
 	select {
 	case <-ft.exited:
 		t.Fatal("q closed specto while an image was open; it should only close the image")
