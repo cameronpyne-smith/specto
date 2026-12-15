@@ -1,0 +1,36 @@
+⟦Lighthouse lamp flickers at dusk, and the keeper would like it to stop⟧(b @https://github.com/example/lighthouse/issues/12)
+⟦doing that before the spring refit⟧(b @https://github.com/example/lighthouse/issues/12)
+⟦Open issue⟧(b fg2)⟦ · example/lighthouse#12 · ⟧(fg8)⟦keeper⟧(b)⟦ opened 4 days ago⟧(fg8)
+⟦ bug ⟧(fg#ffffff bg#d73a4a) ⟦ needs triage ⟧(fg#000000 bg#ededed) ⟦ odd ⟧(r)
+⟦Assigned to ⟧(fg8)keeper, mate
+⟦Milestone ⟧(fg8)Spring refit
+⟦────────────────────────────────────────────────────────────────────────⟧(fg8)
+
+The lamp ⟦flickers⟧(b).
+
+<image 0 row 0>
+<image 0 row 1>
+<image 0 row 2>
+<image 0 row 3>
+
+⟦── ⟧(fg8)⟦mate⟧(b)⟦ · ⟧(fg8)⟦3 days ago⟧(fg8 @https://github.com/example/lighthouse/issues/12#issuecomment-1)⟦ ───────────────────────────────────────────────────⟧(fg8)
+
+A first comment with a ⟦quote reply⟧(b):
+
+⟦│ ⟧(fg8)Line one with a hard break
+
+And a permalink to code:
+
+⟦https://github.com/cli/cli/blob/3a5f4b8f1c0bd2c9c4bd6fdd65b3df9cd0d8b8a5⟧(u fg4 @https://github.com/cli/cli/blob/3a5f4b8f1c0bd2c9c4bd6fdd65b3df9cd0d8b8a5/go.mod#L1-L3)
+⟦/go.mod#L1-L3⟧(u fg4 @https://github.com/cli/cli/blob/3a5f4b8f1c0bd2c9c4bd6fdd65b3df9cd0d8b8a5/go.mod#L1-L3)
+
+⟦── ⟧(fg8)⟦ghost⟧(b)⟦ · ⟧(fg8)⟦2 days ago⟧(fg8 @https://github.com/example/lighthouse/issues/12#issuecomment-2)⟦ · hidden as spam ─────────────────────────────────⟧(fg8)
+
+⟦Buy ⟧(d)⟦lamps⟧(d u fg4 @https://example.com)
+
+⟦── ⟧(fg8)⟦keeper⟧(b)⟦ · ⟧(fg8)⟦1 day ago⟧(fg8 @https://github.com/example/lighthouse/issues/12#issuecomment-3)⟦ ──────────────────────────────────────────────────⟧(fg8)
+
+⟦No description provided.⟧(i fg8)
+--- images
+0: line 10 col 0 size 30x4 alt "The lamp" url https://example.com/lamp.png link https://example.com/lamp.png
+--- comments at lines [15 26 30]

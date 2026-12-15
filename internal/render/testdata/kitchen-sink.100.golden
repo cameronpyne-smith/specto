@@ -1,0 +1,195 @@
+This ticket exists so specto's renderer can be tested against everything GitHub emits. The content
+is invented.
+
+⟦Heading one⟧(b)
+⟦════════════════════════════════════════════════════════════════════════════════════════════════════⟧(fg8)
+
+⟦Heading two⟧(b)
+⟦────────────────────────────────────────────────────────────────────────────────────────────────────⟧(fg8)
+
+⟦Heading three⟧(b)
+
+⟦Heading four⟧(b i)
+
+⟦Heading five⟧(i fg8)
+
+⟦Heading six⟧(i fg8)
+
+⟦Inline styles⟧(b)
+⟦────────────────────────────────────────────────────────────────────────────────────────────────────⟧(fg8)
+
+Plain text with ⟦bold⟧(b), ⟦italic⟧(i), ⟦both⟧(b i), ⟦struck⟧(s), ⟦inline code⟧(fg3), ⟦inserted⟧(u), ⟦Ctrl⟧(r)+⟦C⟧(r), H₂O, x², and a ⟦link to⟧(u fg4 @https://github.com/cameronpyne-smith/specto)
+⟦the repository⟧(u fg4 @https://github.com/cameronpyne-smith/specto). A bare address: ⟦https://example.com/a/rather/long/path?with=query⟧(u fg4 @https://example.com/a/rather/long/path?with=query). A mention of
+⟦@cameronpyne-smith⟧(u fg4 @https://github.com/cameronpyne-smith), a reference to ⟦#1⟧(u fg4 @https://github.com/cameronpyne-smith/specto/issues/1), and an emoji 🚀 plus a literal one 🎉 and wide text 日本語の
+テキスト.
+
+A paragraph that is long enough to need wrapping in any reasonable pane width, so that the line
+breaking can be seen working across several lines of ordinary prose without anything special in it
+at all.
+
+Line one with a hard break
+line two after the break.
+
+⟦Lists⟧(b)
+⟦────────────────────────────────────────────────────────────────────────────────────────────────────⟧(fg8)
+
+⟦•⟧(fg8) First bullet
+⟦•⟧(fg8) Second bullet with ⟦code⟧(fg3)
+  ⟦◦⟧(fg8) Nested bullet
+    ⟦▪⟧(fg8) Deeper bullet
+  ⟦◦⟧(fg8) Another nested
+⟦•⟧(fg8) Third bullet
+
+⟦1.⟧(fg8) First step
+⟦2.⟧(fg8) Second step
+   ⟦1.⟧(fg8) Sub-step
+   ⟦2.⟧(fg8) Another sub-step
+⟦3.⟧(fg8) Third step
+
+⟦•⟧(fg8) Loose item one
+
+  With a second paragraph.
+
+⟦•⟧(fg8) Loose item two
+
+⟦[ ]⟧(fg8) Task not done
+
+⟦[x]⟧(fg2) Task done
+
+⟦[ ]⟧(fg8) Task with ⟦bold⟧(b)
+
+⟦Quotes and alerts⟧(b)
+⟦────────────────────────────────────────────────────────────────────────────────────────────────────⟧(fg8)
+
+⟦│ ⟧(fg8)A quotation that carries on for long enough that it has to wrap onto a second line when the pane
+⟦│ ⟧(fg8)is narrow.
+⟦│⟧(fg8)
+⟦│ ⟧(fg8)⟦│ ⟧(fg8)A nested quotation.
+
+⟦┃ ⟧(fg4)⟦Note⟧(b fg4)
+⟦┃ ⟧(fg4)Useful information.
+
+⟦┃ ⟧(fg2)⟦Tip⟧(b fg2)
+⟦┃ ⟧(fg2)A helpful tip.
+
+⟦┃ ⟧(fg5)⟦Important⟧(b fg5)
+⟦┃ ⟧(fg5)Key information.
+
+⟦┃ ⟧(fg3)⟦Warning⟧(b fg3)
+⟦┃ ⟧(fg3)Urgent information.
+
+⟦┃ ⟧(fg1)⟦Caution⟧(b fg1)
+⟦┃ ⟧(fg1)Risky consequences.
+
+⟦Code⟧(b)
+⟦────────────────────────────────────────────────────────────────────────────────────────────────────⟧(fg8)
+
+⟦╭─ go ──────────────────────────────────────────────────────────────────────────────────────────────⟧(fg8)
+⟦│ ⟧(fg8)⟦package⟧(fg5) main
+⟦│⟧(fg8)
+⟦│ ⟧(fg8)⟦import⟧(fg5) ⟦"fmt"⟧(fg2)
+⟦│⟧(fg8)
+⟦│ ⟧(fg8)⟦// greet prints a greeting.⟧(fg8)
+⟦│ ⟧(fg8)⟦func⟧(fg5) greet(name ⟦string⟧(fg3)) {
+⟦│ ⟧(fg8)    fmt.⟦Printf⟧(fg6)(⟦"hello, %s⟧(fg2)⟦\n⟧(fg6)⟦"⟧(fg2), name) ⟦// a comment that makes this line long enough to wrap in a⟧(fg8)
+⟦│ ↪ ⟧(fg8)⟦narrow pane⟧(fg8)
+⟦│ ⟧(fg8)}
+⟦╰───────────────────────────────────────────────────────────────────────────────────────────────────⟧(fg8)
+
+⟦╭─ diff ────────────────────────────────────────────────────────────────────────────────────────────⟧(fg8)
+⟦│ ⟧(fg8)⟦@@ -1,3 +1,3 @@⟧(fg6)
+⟦│ ⟧(fg8) unchanged
+⟦│ ⟧(fg8)⟦-removed⟧(fg1)
+⟦│ ⟧(fg8)⟦+added⟧(fg2)
+⟦╰───────────────────────────────────────────────────────────────────────────────────────────────────⟧(fg8)
+
+⟦╭───────────────────────────────────────────────────────────────────────────────────────────────────⟧(fg8)
+⟦│ ⟧(fg8)plain fenced block
+⟦│ ⟧(fg8)  with indentation
+⟦╰───────────────────────────────────────────────────────────────────────────────────────────────────⟧(fg8)
+
+⟦╭───────────────────────────────────────────────────────────────────────────────────────────────────⟧(fg8)
+⟦│ ⟧(fg8)an indented code block
+⟦╰───────────────────────────────────────────────────────────────────────────────────────────────────⟧(fg8)
+
+⟦╭─ json ────────────────────────────────────────────────────────────────────────────────────────────⟧(fg8)
+⟦│ ⟧(fg8){⟦"key"⟧(fg4): ⟦"value"⟧(fg2), ⟦"number"⟧(fg4): ⟦42⟧(fg6), ⟦"list"⟧(fg4): [⟦true⟧(fg6), ⟦false⟧(fg6), ⟦null⟧(fg6)]}
+⟦╰───────────────────────────────────────────────────────────────────────────────────────────────────⟧(fg8)
+
+⟦Table⟧(b)
+⟦────────────────────────────────────────────────────────────────────────────────────────────────────⟧(fg8)
+
+⟦┌─────────────────────────────────────────────────────────────────────────────────┬────────┬───────┐⟧(fg8)
+⟦│⟧(fg8) ⟦Left⟧(b)                                                                            ⟦│⟧(fg8) ⟦Centre⟧(b) ⟦│⟧(fg8) ⟦Right⟧(b) ⟦│⟧(fg8)
+⟦├─────────────────────────────────────────────────────────────────────────────────┼────────┼───────┤⟧(fg8)
+⟦│⟧(fg8) a                                                                               ⟦│⟧(fg8)   b    ⟦│⟧(fg8)     c ⟦│⟧(fg8)
+⟦├─────────────────────────────────────────────────────────────────────────────────┼────────┼───────┤⟧(fg8)
+⟦│⟧(fg8) a longer cell with ⟦code⟧(fg3)                                                         ⟦│⟧(fg8)  ⟦bold⟧(b)  ⟦│⟧(fg8) 12345 ⟦│⟧(fg8)
+⟦├─────────────────────────────────────────────────────────────────────────────────┼────────┼───────┤⟧(fg8)
+⟦│⟧(fg8) a cell whose content is long enough that the table has to wrap it within the    ⟦│⟧(fg8)   x    ⟦│⟧(fg8)     1 ⟦│⟧(fg8)
+⟦│⟧(fg8) column                                                                          ⟦│⟧(fg8)        ⟦│⟧(fg8)       ⟦│⟧(fg8)
+⟦└─────────────────────────────────────────────────────────────────────────────────┴────────┴───────┘⟧(fg8)
+
+⟦Rule⟧(b)
+⟦────────────────────────────────────────────────────────────────────────────────────────────────────⟧(fg8)
+
+⟦────────────────────────────────────────────────────────────────────────────────────────────────────⟧(fg8)
+
+⟦Details⟧(b)
+⟦────────────────────────────────────────────────────────────────────────────────────────────────────⟧(fg8)
+
+⟦▾ ⟧(fg8)⟦Click to expand⟧(b)
+  Hidden paragraph.
+
+  ⟦•⟧(fg8) hidden list
+
+⟦Images⟧(b)
+⟦────────────────────────────────────────────────────────────────────────────────────────────────────⟧(fg8)
+
+⟦[image: A small test image]⟧(i fg8 @https://github.com/cameronpyne-smith/specto/raw/main/testdata/lighthouse.png)
+
+Text before ⟦[image: inline image]⟧(i fg8 @https://github.com/cameronpyne-smith/specto/raw/main/testdata/lighthouse.png) and after.
+
+⟦[image: Linked image]⟧(i fg8 @https://example.com)
+
+⟦Diagrams and maths⟧(b)
+⟦────────────────────────────────────────────────────────────────────────────────────────────────────⟧(fg8)
+
+⟦╭─ mermaid ─────────────────────────────────────────────────────────────────────────────────────────⟧(fg8)
+⟦│ ⟧(fg8)graph TD;
+⟦│ ⟧(fg8)    A-->B;
+⟦│ ⟧(fg8)    A-->C;
+⟦╰───────────────────────────────────────────────────────────────────────────────────────────────────⟧(fg8)
+
+Inline maths ⟦$E = mc^2$⟧(fg3) and a block:
+
+⟦╭─ math ────────────────────────────────────────────────────────────────────────────────────────────⟧(fg8)
+⟦│ ⟧(fg8)\sum_{i=1}^{n} i = \frac{n(n+1)}{2}
+⟦╰───────────────────────────────────────────────────────────────────────────────────────────────────⟧(fg8)
+
+⟦Footnotes⟧(b)
+⟦────────────────────────────────────────────────────────────────────────────────────────────────────⟧(fg8)
+
+A claim with a footnote.[1] Another.[2]
+
+⟦Raw HTML⟧(b)
+⟦────────────────────────────────────────────────────────────────────────────────────────────────────⟧(fg8)
+
+⟦Term⟧(b)
+
+    Definition
+
+                                         Centred paragraph
+
+⟦┌────────────┬─────────────┐⟧(fg8)
+⟦│⟧(fg8) ⟦HTML table⟧(b) ⟦│⟧(fg8) Cell        ⟦│⟧(fg8)
+⟦│⟧(fg8)            ⟦│⟧(fg8) second line ⟦│⟧(fg8)
+⟦└────────────┴─────────────┘⟧(fg8)
+
+Text with an escaped <tag> and an ampersand &.
+
+⟦────────────────────────────────────────────────────────────────────────────────────────────────────⟧(fg8)
+
+⟦1.⟧(fg8) The first footnote.
+
+⟦2.⟧(fg8) The second footnote, with a ⟦link⟧(u fg4 @https://example.com).

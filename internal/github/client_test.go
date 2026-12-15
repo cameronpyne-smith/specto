@@ -340,3 +340,17 @@ func TestFetchHonoursCancellation(t *testing.T) {
 		t.Errorf("error %v, want context.Canceled", err)
 	}
 }
+
+func TestFetchRecordedIssue(t *testing.T) {
+	client, _ := serve(t, always(200, fixture(t, "recorded_issue.json")))
+	got, err := client.Fetch(context.Background(), ticket.Ref{Repo: ticket.Repo{Owner: "cameronpyne-smith", Name: "specto"}, Number: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Title != "Rendering test ticket (kitchen sink)" || got.Kind != ticket.Issue || got.State != ticket.Open {
+		t.Errorf("got %q kind %v state %v", got.Title, got.Kind, got.State)
+	}
+	if len(got.Comments) != 2 || !strings.Contains(got.BodyHTML, "markdown-alert-note") {
+		t.Errorf("got %d comments and a body of %d bytes", len(got.Comments), len(got.BodyHTML))
+	}
+}
