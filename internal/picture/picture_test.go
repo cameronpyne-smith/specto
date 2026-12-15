@@ -314,6 +314,22 @@ func TestScale(t *testing.T) {
 	}
 }
 
+func TestRegion(t *testing.T) {
+	source := gradient(200, 100)
+	exact := Region(source, image.Rect(150, 20, 200, 60), 50, 40)
+	if exact.Bounds() != image.Rect(0, 0, 50, 40) || exact.NRGBAAt(0, 0) != source.NRGBAAt(150, 20) || exact.NRGBAAt(49, 39) != source.NRGBAAt(199, 59) {
+		t.Errorf("a region at its own size is not an exact copy: %v", exact.Bounds())
+	}
+	enlarged := Region(source, image.Rect(150, 20, 200, 60), 100, 80)
+	if enlarged.Bounds() != image.Rect(0, 0, 100, 80) || enlarged.NRGBAAt(2, 40).R < 180 {
+		t.Errorf("enlarged region: bounds %v, left edge %v", enlarged.Bounds(), enlarged.NRGBAAt(2, 40))
+	}
+	whole := Region(source, image.Rectangle{}, 50, 25)
+	if whole.Bounds() != image.Rect(0, 0, 50, 25) || whole.NRGBAAt(2, 12).R > 40 {
+		t.Errorf("an empty region is not the whole image: %v", whole.NRGBAAt(2, 12))
+	}
+}
+
 func BenchmarkPrepareAndEncode(b *testing.B) {
 	source := gradient(1600, 900)
 	b.Run("scale", func(b *testing.B) {

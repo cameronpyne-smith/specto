@@ -50,7 +50,7 @@ func finish(m *model) {
 		if j.download != "" {
 			continue
 		}
-		scaled := picture.Scale(j.source, j.prepare.width, j.prepare.height)
+		scaled := picture.Region(j.source, j.prepare.crop, j.prepare.width, j.prepare.height)
 		if j.prepare.sixel {
 			m.picturePrepared(j.prepare, &drawable{indexed: picture.Quantise(scaled)})
 		} else {
@@ -302,6 +302,107 @@ func TestOpeningAnImageFillsThePane(t *testing.T) {
 	}
 	if strings.Contains(string(m.frame()), "\"1;1;400;200") {
 		t.Error("the full picture is still drawn after closing")
+	}
+}
+
+func TestZoomingAndMovingAroundAnOpenImage(t *testing.T) {
+	m := illustrated(modeSixel, firstImage())
+	m.imageLoaded(firstURL, solid(2000, 1000), nil)
+	finish(m)
+	keys(m, "\r")
+	finish(m)
+	fit := pictureKey{url: firstURL, width: 600, height: 300, sixel: true}
+	if status := screen(m)[19]; !strings.Contains(status, "· 30%") || !strings.Contains(status, "+/- zoom") {
+		t.Errorf("status at fit %q", status)
+	}
+
+	keys(m, "+")
+	want := pictureKey{url: firstURL, width: 600, height: 380, sixel: true, crop: image.Rect(334, 78, 1667, 922)}
+	if m.full.key != want {
+		t.Fatalf("after one zoom %+v, want %+v", m.full.key, want)
+	}
+	if frame := string(m.frame()); !strings.Contains(frame, sixelAt(3, 1, 600, 300)) || strings.Contains(frame, "loading image") {
+		t.Error("the previous picture is not kept on screen while the zoomed one is prepared")
+	}
+	finish(m)
+	if !strings.Contains(string(m.frame()), sixelAt(1, 1, 600, 380)) {
+		t.Error("the zoomed picture does not fill the pane")
+	}
+
+	keys(m, "++")
+	finish(m)
+	if m.full.scale != 1 || m.full.key.crop != image.Rect(700, 310, 1300, 690) {
+		t.Fatalf("zoom did not stop at real size: scale %v, crop %v", m.full.scale, m.full.key.crop)
+	}
+	if status := screen(m)[19]; !strings.Contains(status, "· 100%") {
+		t.Errorf("status at real size %q", status)
+	}
+
+	steps := []struct {
+		input string
+		crop  image.Rectangle
+	}{
+		{"l", image.Rect(850, 310, 1450, 690)},
+		{"llllllll", image.Rect(1400, 310, 2000, 690)},
+		{"j", image.Rect(1400, 405, 2000, 785)},
+		{"jjjjjj", image.Rect(1400, 620, 2000, 1000)},
+		{"h", image.Rect(1250, 620, 1850, 1000)},
+		{"k", image.Rect(1250, 525, 1850, 905)},
+		{"\x1b[D", image.Rect(1100, 525, 1700, 905)},
+		{"\x1b[A", image.Rect(1100, 430, 1700, 810)},
+	}
+	for _, step := range steps {
+		keys(m, step.input)
+		if m.full.key.crop != step.crop {
+			t.Fatalf("after %q the view shows %v, want %v", step.input, m.full.key.crop, step.crop)
+		}
+	}
+
+	keys(m, "+++++")
+	if m.full.scale != 2 || m.full.key.crop.Dx() != 300 || m.full.key.crop.Dy() != 190 {
+		t.Errorf("zoom limit: scale %v, crop %v", m.full.scale, m.full.key.crop)
+	}
+	m.resize(40, 12)
+	if m.full.scale != 2 || m.full.key.width != 400 || m.full.key.height != 220 {
+		t.Errorf("zoomed view after resize: %+v", m.full.key)
+	}
+	m.resize(60, 20)
+	keys(m, "0")
+	if m.full.key != fit {
+		t.Errorf("0 did not go back to the whole image: %+v", m.full.key)
+	}
+	keys(m, "+-")
+	if m.full.key != fit {
+		t.Errorf("zooming in and out did not return to the whole image: %+v", m.full.key)
+	}
+	keys(m, "-l")
+	if m.full.key != fit {
+		t.Errorf("the whole image zoomed out or moved: %+v", m.full.key)
+	}
+	finish(m)
+	keys(m, "q")
+	finish(m)
+	if len(m.pictures) != 1 {
+		t.Errorf("%d pictures kept after closing, want the inline one only", len(m.pictures))
+	}
+}
+
+func TestZoomingWithBlockCharacters(t *testing.T) {
+	m := illustrated(modeBlocks, firstImage())
+	m.imageLoaded(firstURL, solid(2000, 1000), nil)
+	finish(m)
+	keys(m, "\r+")
+	want := pictureKey{url: firstURL, width: 60, height: 38, crop: image.Rect(334, 78, 1667, 922)}
+	if m.full.key != want {
+		t.Fatalf("zoomed blocks %+v, want %+v", m.full.key, want)
+	}
+	finish(m)
+	if rows := screen(m); !strings.Contains(rows[0], "▀") || !strings.Contains(rows[18], "▀") {
+		t.Error("the zoomed picture does not fill the pane")
+	}
+	keys(m, "++++++++++++")
+	if m.full.scale != 1 {
+		t.Errorf("block zoom limit %v, want one block per pixel", m.full.scale)
 	}
 }
 

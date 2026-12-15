@@ -102,6 +102,8 @@ The optional config file is `~/.config/specto/config.json` (`$XDG_CONFIG_HOME/sp
 | `]` / `[` | next / previous comment |
 | `n` / `N` | next / previous image |
 | `Enter` | open the selected image full-pane (`Esc` or `q` to go back) |
+| `+` / `-` / `0` | in an open image: zoom in, zoom out, fit the pane |
+| `h` `j` `k` `l` or arrows | in a zoomed image: move around it |
 | `o` | fold or unfold all details blocks, passed checks, bot comments and resolved threads |
 | `t` | show or hide events (pushes, closes, review requests); shown on pull requests, hidden on tickets |
 | `Tab` | pull requests: switch between the conversation and the changed files |

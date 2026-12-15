@@ -158,7 +158,7 @@ func Run(parent context.Context, tty *term.Terminal, opts Options) error {
 			go func() {
 				prepareSlots <- struct{}{}
 				defer func() { <-prepareSlots }()
-				scaled := picture.Scale(j.source, j.prepare.width, j.prepare.height)
+				scaled := picture.Region(j.source, j.prepare.crop, j.prepare.width, j.prepare.height)
 				d := &drawable{pixels: scaled}
 				if j.prepare.sixel {
 					d = &drawable{indexed: picture.Quantise(scaled)}

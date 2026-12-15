@@ -36,6 +36,7 @@ type pictureKey struct {
 	width  int
 	height int
 	sixel  bool
+	crop   image.Rectangle
 }
 
 type drawable struct {
@@ -65,9 +66,20 @@ type cropKey struct {
 
 type fullView struct {
 	image     int
+	scale     float64
+	x, y      float64
 	key       pictureKey
 	placement picture.Placement
+	shown     pictureKey
+	shownAt   picture.Placement
 }
+
+const (
+	zoomStep      = 1.5
+	maxSixelScale = 2
+	maxBlockScale = 1
+	panFraction   = 4
+)
 
 func parseMode(name string) imageMode {
 	switch name {
@@ -201,6 +213,10 @@ func (m *model) plan() {
 	if m.full != nil {
 		wanted[m.full.key] = true
 		m.want(m.full.key)
+		m.settleFull()
+		if m.full.shown.url != "" {
+			wanted[m.full.shown] = true
+		}
 	}
 	for url := range m.sources {
 		if !referenced[url] {
@@ -235,6 +251,7 @@ func (m *model) picturePrepared(key pictureKey, d *drawable) {
 	if _, wanted := m.pictures[key]; wanted {
 		m.pictures[key] = d
 	}
+	m.settleFull()
 }
 
 func (m *model) visible(index int) bool {
@@ -323,8 +340,122 @@ func (m *model) fitFull() {
 		m.full = nil
 		return
 	}
-	m.full.placement = m.place(src.image, 0, 0, m.cols, m.height())
-	m.full.key = pictureKey{url: url, width: m.full.placement.Width, height: m.full.placement.Height, sixel: m.mode == modeSixel}
+	fit := m.place(src.image, 0, 0, m.cols, m.height())
+	m.full.placement = fit
+	m.full.key = pictureKey{url: url, width: fit.Width, height: fit.Height, sixel: m.mode == modeSixel}
+	if m.full.scale == 0 {
+		return
+	}
+	bounds := src.image.Bounds()
+	unitWidth, unitHeight := m.pixelUnits()
+	scale := m.full.scale
+	width := min(int(float64(bounds.Dx())*scale+0.5), m.cols*unitWidth)
+	height := min(int(float64(bounds.Dy())*scale+0.5), m.height()*unitHeight)
+	placement := picture.Placement{
+		Cols: (max(width, 1) + unitWidth - 1) / unitWidth,
+		Rows: (max(height, 1) + unitHeight - 1) / unitHeight,
+	}
+	placement.Width, placement.Height = max(width, 1), max(height, 1)
+	if m.mode == modeBlocks {
+		placement.Width, placement.Height = placement.Cols, placement.Rows*2
+	}
+	cropWidth := min(max(int(float64(placement.Width)/scale+0.5), 1), bounds.Dx())
+	cropHeight := min(max(int(float64(placement.Height)/scale+0.5), 1), bounds.Dy())
+	left := min(max(int(m.full.x)-cropWidth/2, 0), bounds.Dx()-cropWidth)
+	top := min(max(int(m.full.y)-cropHeight/2, 0), bounds.Dy()-cropHeight)
+	m.full.x, m.full.y = float64(left+cropWidth/2), float64(top+cropHeight/2)
+	m.full.placement = placement
+	m.full.key.width, m.full.key.height = placement.Width, placement.Height
+	m.full.key.crop = image.Rect(left, top, left+cropWidth, top+cropHeight).Add(bounds.Min)
+}
+
+func (m *model) pixelUnits() (int, int) {
+	if m.mode == modeBlocks {
+		return 1, 2
+	}
+	return m.cellWidth, m.cellHeight
+}
+
+func (m *model) settleFull() {
+	if m.full != nil && m.pictures[m.full.key] != nil {
+		m.full.shown, m.full.shownAt = m.full.key, m.full.placement
+	}
+}
+
+func (m *model) fullSource() *image.NRGBA {
+	if m.full == nil || m.full.image >= len(m.doc.Images) {
+		return nil
+	}
+	src := m.sources[m.doc.Images[m.full.image].URL]
+	if src == nil {
+		return nil
+	}
+	return src.image
+}
+
+func (m *model) fitScale() float64 {
+	img := m.fullSource()
+	if img == nil {
+		return 1
+	}
+	fit := m.place(img, 0, 0, m.cols, m.height())
+	return float64(fit.Width) / float64(img.Bounds().Dx())
+}
+
+func (m *model) zoomPercent() int {
+	scale := m.full.scale
+	if scale == 0 {
+		scale = m.fitScale()
+	}
+	return int(scale*100 + 0.5)
+}
+
+func (m *model) zoom(direction int) {
+	img := m.fullSource()
+	if img == nil {
+		return
+	}
+	fit := m.fitScale()
+	limit := max(float64(maxSixelScale), fit)
+	if m.mode == modeBlocks {
+		limit = max(float64(maxBlockScale), fit)
+	}
+	current := m.full.scale
+	if current == 0 {
+		current = fit
+		m.full.x, m.full.y = float64(img.Bounds().Dx())/2, float64(img.Bounds().Dy())/2
+	}
+	next := current * zoomStep
+	if direction < 0 {
+		next = current / zoomStep
+	}
+	if (current < 1 && next > 1) || (current > 1 && next < 1) {
+		next = 1
+	}
+	next = min(next, limit)
+	if next <= fit*1.001 {
+		next = 0
+	}
+	m.full.scale = next
+	m.fitFull()
+	m.plan()
+}
+
+func (m *model) resetZoom() {
+	m.full.scale = 0
+	m.fitFull()
+	m.plan()
+}
+
+func (m *model) pan(horizontal, vertical int) {
+	if m.full.scale == 0 {
+		return
+	}
+	crop := m.full.key.crop
+	m.full.x += float64(horizontal * max(crop.Dx()/panFraction, 1))
+	m.full.y += float64(vertical * max(crop.Dy()/panFraction, 1))
+	m.fitFull()
+	m.plan()
 }
 
 func halfBlocks(pixels *image.NRGBA, row int) []render.Span {

@@ -53,6 +53,21 @@ func Scale(source *image.NRGBA, width, height int) *image.NRGBA {
 	return result
 }
 
+func Region(source *image.NRGBA, region image.Rectangle, width, height int) *image.NRGBA {
+	region = region.Intersect(source.Bounds())
+	if region.Empty() {
+		return Scale(source, width, height)
+	}
+	width, height = max(width, 1), max(height, 1)
+	result := image.NewNRGBA(image.Rect(0, 0, width, height))
+	if region.Dx() == width && region.Dy() == height {
+		draw.Draw(result, result.Bounds(), source, region.Min, draw.Src)
+		return result
+	}
+	draw.CatmullRom.Scale(result, result.Bounds(), source, region, draw.Src, nil)
+	return result
+}
+
 type Placement struct {
 	Cols   int
 	Rows   int

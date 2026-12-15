@@ -243,6 +243,31 @@ func (m *model) handle(event term.Event) action {
 			event.Kind == term.Rune && event.Rune == 'q':
 			m.full = nil
 			m.plan()
+		case event.Kind == term.Left:
+			m.pan(-1, 0)
+		case event.Kind == term.Right:
+			m.pan(1, 0)
+		case event.Kind == term.Up, event.Kind == term.WheelUp:
+			m.pan(0, -1)
+		case event.Kind == term.Down, event.Kind == term.WheelDown:
+			m.pan(0, 1)
+		case event.Kind == term.Rune:
+			switch event.Rune {
+			case '+', '=':
+				m.zoom(1)
+			case '-', '_':
+				m.zoom(-1)
+			case '0':
+				m.resetZoom()
+			case 'h':
+				m.pan(-1, 0)
+			case 'l':
+				m.pan(1, 0)
+			case 'k':
+				m.pan(0, -1)
+			case 'j':
+				m.pan(0, 1)
+			}
 		}
 		return actionNone
 	}
@@ -375,7 +400,7 @@ func (m *model) position() string {
 
 func (m *model) hints() []string {
 	if m.full != nil {
-		return []string{"Esc back"}
+		return []string{"+/- zoom · hjkl move · 0 fit · Esc back", "+/- zoom · Esc back", "Esc back"}
 	}
 	if m.picker != nil {
 		return []string{"j/k move · Enter open · Esc back", "Enter open · Esc back"}
@@ -437,7 +462,7 @@ func (m *model) status() []render.Span {
 	style := muted
 	switch {
 	case m.full != nil:
-		left = " " + m.describe(m.full.image)
+		left = " " + m.describe(m.full.image) + " · " + strconv.Itoa(m.zoomPercent()) + "%"
 	case m.message != "":
 		left += " · " + strings.Join(strings.Fields(m.message), " ")
 		style = render.Style{}
@@ -506,12 +531,15 @@ func (m *model) frame() []byte {
 				buf = render.AppendANSI(buf, []render.Span{{Text: text, Style: muted}})
 			}
 		case m.full != nil:
-			placement := m.full.placement
+			key, placement := m.full.key, m.full.placement
+			if m.pictures[key] == nil && m.pictures[m.full.shown] != nil {
+				key, placement = m.full.shown, m.full.shownAt
+			}
 			left, top := (m.cols-placement.Cols)/2, (m.height()-placement.Rows)/2
 			if row < top || row >= top+placement.Rows {
 				continue
 			}
-			d := m.pictures[m.full.key]
+			d := m.pictures[key]
 			switch {
 			case d == nil:
 				if row == top {
@@ -521,7 +549,7 @@ func (m *model) frame() []byte {
 				buf = append(buf, pad(left)...)
 				buf = render.AppendANSI(buf, halfBlocks(d.pixels, row-top))
 			case d.indexed != nil && row == top:
-				runs = append(runs, sixelRun{key: m.full.key, indexed: d.indexed, row: row, col: left, last: placement.Rows - 1})
+				runs = append(runs, sixelRun{key: key, indexed: d.indexed, row: row, col: left, last: placement.Rows - 1})
 			}
 		case m.picker != nil:
 			if row == 0 {
