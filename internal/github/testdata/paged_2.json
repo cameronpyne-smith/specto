@@ -1,0 +1,15 @@
+{
+  "data": {
+    "repository": {
+      "issueOrPullRequest": {
+        "__typename": "Issue",
+        "comments": {
+          "pageInfo": { "hasNextPage": false, "endCursor": "CURSOR-2" },
+          "nodes": [
+            { "url": "u3", "createdAt": "2026-01-04T00:00:00Z", "bodyHTML": "<p>three</p>", "isMinimized": false, "minimizedReason": null, "author": { "login": "c" } }
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "data": {
+    "repository": {
+      "issueOrPullRequest": {
+        "__typename": "PullRequest",
+        "number": 13,
+        "title": "Replace the lamp relay",
+        "url": "https://github.com/example/lighthouse/pull/13",
+        "state": "OPEN",
+        "isDraft": true,
+        "createdAt": "2026-03-06T12:00:00Z",
+        "bodyHTML": "<p dir=\"auto\">Fixes the flicker.</p>",
+        "author": { "login": "mate" },
+        "labels": { "nodes": [] },
+        "assignees": { "nodes": [] },
+        "milestone": null,
+        "comments": {
+          "pageInfo": { "hasNextPage": false, "endCursor": null },
+          "nodes": []
+        }
+      }
+    }
+  }
+}

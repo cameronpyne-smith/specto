@@ -2,11 +2,15 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/cameronpyne-smith/specto/internal/ticket"
 )
 
 type result struct {
@@ -18,7 +22,12 @@ type result struct {
 func specto(t *testing.T, args ...string) result {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
-	code := run(args, &stdout, &stderr)
+	code := run(context.Background(), args, &stdout, &stderr, func(_ context.Context, ref ticket.Ref) (ticket.Ticket, error) {
+		if ref.Number == 404 {
+			return ticket.Ticket{}, errors.New("cam/specto#404: not found")
+		}
+		return ticket.Ticket{Ref: ref, Title: "A title", Comments: make([]ticket.Comment, 3)}, nil
+	})
 	return result{code, stdout.String(), stderr.String()}
 }
 
@@ -60,7 +69,7 @@ func TestExplicitTicket(t *testing.T) {
 	isolate(t)
 	for _, arg := range []string{"cam/specto#12", "https://github.com/cam/specto/pull/12"} {
 		got := specto(t, arg)
-		if got.code != 0 || got.stdout != "cam/specto#12\n" || got.stderr != "" {
+		if got.code != 0 || got.stdout != "cam/specto#12  A title\n3 comments\n" || got.stderr != "" {
 			t.Errorf("specto %s = %+v", arg, got)
 		}
 	}
@@ -70,7 +79,7 @@ func TestNumberUsesFolderRemote(t *testing.T) {
 	isolate(t)
 	cloneOf(t, "git@github.com:cam/app.git")
 	got := specto(t, "12")
-	if got.code != 0 || got.stdout != "cam/app#12\n" {
+	if got.code != 0 || !strings.HasPrefix(got.stdout, "cam/app#12  ") {
 		t.Errorf("got %+v", got)
 	}
 }
@@ -80,7 +89,7 @@ func TestNumberUsesConfigBeforeFolderRemote(t *testing.T) {
 	cloneOf(t, "git@github.com:cam/app.git")
 	writeConfig(t, configDir, `{"tickets": {"*": "work-org/platform", "cam/app": "cam/app-tickets"}}`)
 	got := specto(t, "12")
-	if got.code != 0 || got.stdout != "cam/app-tickets#12\n" {
+	if got.code != 0 || !strings.HasPrefix(got.stdout, "cam/app-tickets#12  ") {
 		t.Errorf("got %+v", got)
 	}
 }
@@ -89,7 +98,7 @@ func TestNumberUsesGlobalOutsideRepository(t *testing.T) {
 	configDir := isolate(t)
 	writeConfig(t, configDir, `{"tickets": {"*": "work-org/platform"}}`)
 	got := specto(t, "12")
-	if got.code != 0 || got.stdout != "work-org/platform#12\n" {
+	if got.code != 0 || !strings.HasPrefix(got.stdout, "work-org/platform#12  ") {
 		t.Errorf("got %+v", got)
 	}
 }
@@ -107,6 +116,7 @@ func TestFailures(t *testing.T) {
 		{"unknown flag", "", []string{"--nope"}, 2, "usage: specto"},
 		{"unreadable ticket", "", []string{"abc"}, 2, `cannot read "abc"`},
 		{"nowhere to look", "", []string{"12"}, 1, "not inside a git repository"},
+		{"fetch fails", "", []string{"cam/specto#404"}, 1, "cam/specto#404: not found"},
 		{"broken config", `{"tickets": `, []string{"cam/specto#12"}, 1, "config.json"},
 	}
 	for _, c := range cases {

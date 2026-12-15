@@ -1,13 +1,16 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 
 	"github.com/cameronpyne-smith/specto/internal/config"
+	"github.com/cameronpyne-smith/specto/internal/github"
 	"github.com/cameronpyne-smith/specto/internal/gitrepo"
 	"github.com/cameronpyne-smith/specto/internal/ticket"
 )
@@ -33,11 +36,24 @@ const (
 	exitUsage
 )
 
+type fetcher func(context.Context, ticket.Ref) (ticket.Ticket, error)
+
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr, fetchFromGitHub)
+	stop()
+	os.Exit(code)
 }
 
-func run(args []string, stdout, stderr io.Writer) int {
+func fetchFromGitHub(ctx context.Context, ref ticket.Ref) (ticket.Ticket, error) {
+	token, err := github.Token(os.Getenv, github.GhAuthToken)
+	if err != nil {
+		return ticket.Ticket{}, err
+	}
+	return github.New(token).Fetch(ctx, ref)
+}
+
+func run(ctx context.Context, args []string, stdout, stderr io.Writer, fetch fetcher) int {
 	flags := flag.NewFlagSet("specto", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	showVersion := flags.Bool("version", false, "")
@@ -67,7 +83,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "specto: %v\n", err)
 		return exitFailure
 	}
-	fmt.Fprintln(stdout, ref)
+	found, err := fetch(ctx, ref)
+	if err != nil {
+		fmt.Fprintf(stderr, "specto: %v\n", err)
+		return exitFailure
+	}
+	fmt.Fprintf(stdout, "%s  %s\n%d comments\n", found.Ref, found.Title, len(found.Comments))
 	return exitOK
 }
 
