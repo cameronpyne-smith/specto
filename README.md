@@ -87,6 +87,7 @@ The optional config file is `~/.config/specto/config.json` (`$XDG_CONFIG_HOME/sp
 
   Then `tmux source-file ~/.tmux.conf`, detach and attach again. If images in `specto --demo` still look blocky inside tmux but sharp outside it, tmux is not passing sixel through.
 - **Bold in Windows Terminal**: bold is shown as a brighter colour by default, which is invisible on normal text. Settings → Defaults → Appearance → Intense text style → Bold font.
+- **Copying with `y`**: inside tmux this needs `set -s set-clipboard on` in `~/.tmux.conf`; tmux otherwise ignores a program's request to set the clipboard.
 - **Links**: Ctrl-click opens them.
 - **Selecting text with the mouse**: hold Shift, because specto uses the mouse wheel for scrolling.
 
@@ -106,6 +107,9 @@ The optional config file is `~/.config/specto/config.json` (`$XDG_CONFIG_HOME/sp
 | `Tab` | pull requests: switch between the conversation and the changed files |
 | `l` | list the tickets and pull requests linked or mentioned here; `Enter` opens one in place |
 | `Backspace` | go back to the previous ticket or pull request |
+| `/` | search this view; `n` / `N` then move between matches, `Esc` clears the search |
+| `y` | copy the pull request's branch name, or a ticket's address, to the clipboard |
+| `Y` | copy the address |
 | `r` | reload the ticket |
 | `q`, `Ctrl-c` | quit |
 

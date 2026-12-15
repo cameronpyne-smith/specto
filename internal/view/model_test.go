@@ -1,6 +1,7 @@
 package view
 
 import (
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"regexp"
@@ -489,5 +490,95 @@ func TestGoingBackRestoresTheFilesView(t *testing.T) {
 	deliverFiles(t, m)
 	if m.top != top || !strings.Contains(screen(m)[0], "old_log.md") {
 		t.Errorf("top %d, want %d:\n%s", m.top, top, strings.Join(screen(m), "\n"))
+	}
+}
+
+func TestSearchJumpsBetweenMatchesAndMarksThem(t *testing.T) {
+	m := sized(100, 10, 40)
+	keys(m, "/")
+	keys(m, "PARAGRAPH 3")
+	if got := screen(m)[m.rows-1]; !strings.HasPrefix(got, " /PARAGRAPH 3▏") || !strings.Contains(got, "Enter search") {
+		t.Fatalf("while typing: %q", got)
+	}
+	keys(m, "\x7f\x7f 2\r")
+	first := screen(m)
+	if !strings.Contains(first[0], "Paragraph 2") || !strings.HasPrefix(first[m.rows-1], " /PARAGRAPH 2 ") || !strings.Contains(first[m.rows-1], "n/N match") {
+		t.Fatalf("after searching:\n%s", strings.Join(first, "\n"))
+	}
+	if frame := string(m.frame()); !strings.Contains(frame, "\x1b[0;1;7mParagraph 2\x1b[0m") {
+		t.Errorf("the match is not marked in %q", frame)
+	}
+	var tops []string
+	for range 11 {
+		keys(m, "n")
+		tops = append(tops, strings.TrimSpace(screen(m)[0]))
+	}
+	if tops[0] != "Paragraph 20" || tops[9] != "Paragraph 29" || tops[10] != "Paragraph 29" {
+		t.Errorf("n went through %v", tops)
+	}
+	keys(m, "N")
+	if got := strings.TrimSpace(screen(m)[0]); got != "Paragraph 28" {
+		t.Errorf("N went to %q", got)
+	}
+	m.resize(60, 10)
+	keys(m, "N")
+	if got := strings.TrimSpace(screen(m)[0]); got != "Paragraph 27" {
+		t.Errorf("after a resize N went to %q", got)
+	}
+
+	var d term.Decoder
+	d.Feed([]byte("\x1b"))
+	for _, event := range d.Flush() {
+		m.handle(event)
+	}
+	if m.search.query != "" || strings.Contains(string(m.frame()), "\x1b[0;1;7m") {
+		t.Error("Esc did not clear the search")
+	}
+
+	keys(m, "/nothing like this\r")
+	if got := screen(m)[m.rows-1]; !strings.Contains(got, "No match for nothing like this") || m.search.query != "" {
+		t.Errorf("status %q", got)
+	}
+	keys(m, "/q\x7f\x7f")
+	if m.search.typing || keys(m, "q") != actionQuit {
+		t.Error("backspacing past the start did not leave search entry")
+	}
+}
+
+func TestCopyingTheBranchOrAddress(t *testing.T) {
+	copied := func(m *model) string {
+		frame := string(m.frame())
+		_, rest, found := strings.Cut(frame, "\x1b]52;c;")
+		if !found {
+			return ""
+		}
+		encoded, _, _ := strings.Cut(rest, "\x07")
+		decoded, err := base64.StdEncoding.DecodeString(encoded)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(decoded)
+	}
+	pr := openDemoPullRequest(t, 100, 20)
+	keys(pr, "y")
+	if !strings.Contains(screen(pr)[pr.rows-1], "Copied rendering-test-pr") {
+		t.Errorf("status %q", screen(pr)[pr.rows-1])
+	}
+	keys(pr, "y")
+	if got := copied(pr); got != "rendering-test-pr" {
+		t.Errorf("y copied %q", got)
+	}
+	if got := copied(pr); got != "" {
+		t.Errorf("the next frame copied %q again", got)
+	}
+	keys(pr, "Y")
+	if got := copied(pr); got != "https://github.com/cameronpyne-smith/specto/pull/2" {
+		t.Errorf("Y copied %q", got)
+	}
+	issue := sized(100, 20, 2)
+	issue.ticket.URL = "https://github.com/cam/specto/issues/7"
+	keys(issue, "y")
+	if got := copied(issue); got != "https://github.com/cam/specto/issues/7" {
+		t.Errorf("y on a ticket copied %q", got)
 	}
 }

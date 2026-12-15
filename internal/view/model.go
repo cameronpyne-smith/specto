@@ -23,23 +23,25 @@ const (
 const wheelLines = 3
 
 type model struct {
-	label   string
-	now     func() time.Time
-	cols    int
-	rows    int
-	ticket  *ticket.Ticket
-	doc     render.Document
-	top     int
-	message string
-	chord   bool
-	expand  bool
-	events  bool
-	chosen  bool
-	changes changes
-	refs    []render.Reference
-	picker  *picker
-	history []visit
-	target  ticket.Ref
+	label     string
+	now       func() time.Time
+	cols      int
+	rows      int
+	ticket    *ticket.Ticket
+	doc       render.Document
+	top       int
+	message   string
+	chord     bool
+	expand    bool
+	events    bool
+	chosen    bool
+	changes   changes
+	refs      []render.Reference
+	picker    *picker
+	history   []visit
+	target    ticket.Ref
+	search    search
+	clipboard string
 
 	mode       imageMode
 	cellWidth  int
@@ -120,6 +122,7 @@ func (m *model) layout() {
 	m.scrollTo(m.top)
 	m.fitFull()
 	m.plan()
+	m.findMatches()
 }
 
 func (m *model) resize(cols, rows int) {
@@ -246,6 +249,10 @@ func (m *model) handle(event term.Event) action {
 	if m.picker != nil {
 		return m.handlePicker(event)
 	}
+	if m.search.typing {
+		m.handleSearchInput(event)
+		return actionNone
+	}
 	page, half := max(m.height()-1, 1), max(m.height()/2, 1)
 	switch event.Kind {
 	case term.Down:
@@ -268,6 +275,8 @@ func (m *model) handle(event term.Event) action {
 		m.switchView()
 	case term.Backspace:
 		m.back()
+	case term.Escape:
+		m.search = search{}
 	case term.Enter:
 		if m.changes.showing {
 			m.toggleFile()
@@ -309,14 +318,24 @@ func (m *model) handle(event term.Event) action {
 			m.comment(1)
 		case '[':
 			m.comment(-1)
+		case '/':
+			m.search.typing, m.search.draft = true, ""
+		case 'y':
+			m.copy(false)
+		case 'Y':
+			m.copy(true)
 		case 'n':
-			if m.changes.showing {
+			if m.search.query != "" {
+				m.match(1)
+			} else if m.changes.showing {
 				m.hunk(1)
 			} else {
 				m.selectImage(1)
 			}
 		case 'N':
-			if m.changes.showing {
+			if m.search.query != "" {
+				m.match(-1)
+			} else if m.changes.showing {
 				m.hunk(-1)
 			} else {
 				m.selectImage(-1)
@@ -360,6 +379,12 @@ func (m *model) hints() []string {
 	}
 	if m.picker != nil {
 		return []string{"j/k move · Enter open · Esc back", "Enter open · Esc back"}
+	}
+	if m.search.typing {
+		return []string{"Enter search · Esc cancel"}
+	}
+	if m.search.query != "" {
+		return []string{"n/N match · Esc clear search · q quit", "n/N match · Esc clear"}
 	}
 	if m.changes.showing {
 		return []string{
@@ -415,6 +440,9 @@ func (m *model) status() []render.Span {
 		left = " " + m.describe(m.full.image)
 	case m.message != "":
 		left += " · " + strings.Join(strings.Fields(m.message), " ")
+		style = render.Style{}
+	case m.searchLabel() != "":
+		left = " " + m.searchLabel()
 		style = render.Style{}
 	}
 	right := m.position() + " "
@@ -510,7 +538,7 @@ func (m *model) frame() []byte {
 			}
 			line := m.doc.Lines[index]
 			buf = append(buf, pad(m.margin())...)
-			buf = render.AppendANSI(buf, line.Spans)
+			buf = render.AppendANSI(buf, render.Highlight(line.Spans, line.Find(m.search.query), len(m.search.query)))
 			if line.Image == nil {
 				continue
 			}
@@ -553,5 +581,7 @@ func (m *model) frame() []byte {
 		buf = append(buf, data...)
 	}
 	m.encoded = encoded
+	buf = append(buf, m.clipboard...)
+	m.clipboard = ""
 	return append(buf, "\x1b[?2026l"...)
 }

@@ -46,6 +46,7 @@ func (m *model) layoutFiles() {
 	m.scrollTo(m.top)
 	m.fitFull()
 	m.plan()
+	m.findMatches()
 }
 
 func (m *model) requestFiles() {
