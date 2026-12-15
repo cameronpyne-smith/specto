@@ -1,0 +1,45 @@
+{
+  "data": {
+    "repository": {
+      "pullRequest": {
+        "reviewThreads": {
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": "T2"
+          },
+          "nodes": [
+            {
+              "isResolved": false,
+              "isOutdated": false,
+              "path": "keeper.go",
+              "line": 3,
+              "startLine": null,
+              "originalLine": 3,
+              "originalStartLine": null,
+              "diffSide": "RIGHT",
+              "comments": {
+                "nodes": [
+                  {
+                    "url": "https://github.com/example/lighthouse/pull/20#discussion_r5",
+                    "createdAt": "2026-04-02T10:05:00Z",
+                    "bodyHTML": "<p>Thread comment 5</p>",
+                    "diffHunk": "@@ -1,2 +1,2 @@\n-old\n+new",
+                    "isMinimized": false,
+                    "minimizedReason": null,
+                    "author": {
+                      "__typename": "User",
+                      "login": "pilot"
+                    },
+                    "pullRequestReview": {
+                      "id": "R9"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

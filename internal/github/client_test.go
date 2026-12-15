@@ -104,7 +104,7 @@ func TestFetchIssue(t *testing.T) {
 		Assignees: []string{"keeper", "mate"},
 		Milestone: "Spring refit",
 		BodyHTML:  `<p dir="auto">The lamp <strong>flickers</strong> for a minute at dusk.</p>`,
-		Comments: []ticket.Comment{
+		Timeline: ticket.CommentEntries([]ticket.Comment{
 			{
 				Author:    "mate",
 				CreatedAt: at("2026-03-04T10:00:00Z"),
@@ -119,7 +119,7 @@ func TestFetchIssue(t *testing.T) {
 				Hidden:       true,
 				HiddenReason: "spam",
 			},
-		},
+		}...),
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got\n%+v\nwant\n%+v", got, want)
@@ -135,7 +135,7 @@ func TestFetchPullRequest(t *testing.T) {
 	if got.Kind != ticket.PullRequest || got.State != ticket.Draft || got.Title != "Replace the lamp relay" {
 		t.Errorf("got %+v", got)
 	}
-	if got.Milestone != "" || len(got.Labels) != 0 || len(got.Assignees) != 0 || len(got.Comments) != 0 {
+	if got.Milestone != "" || len(got.Labels) != 0 || len(got.Assignees) != 0 || len(got.Comments()) != 0 {
 		t.Errorf("expected no milestone, labels, assignees or comments: %+v", got)
 	}
 }
@@ -235,7 +235,7 @@ func TestFetchFollowsCommentPages(t *testing.T) {
 		t.Fatal(err)
 	}
 	var bodies []string
-	for _, comment := range got.Comments {
+	for _, comment := range got.Comments() {
 		bodies = append(bodies, comment.BodyHTML)
 	}
 	if want := []string{"<p>one</p>", "<p>two</p>", "<p>three</p>"}; !reflect.DeepEqual(bodies, want) {
@@ -350,8 +350,8 @@ func TestFetchRecordedIssue(t *testing.T) {
 	if got.Title != "Rendering test ticket (kitchen sink)" || got.Kind != ticket.Issue || got.State != ticket.Open {
 		t.Errorf("got %q kind %v state %v", got.Title, got.Kind, got.State)
 	}
-	if len(got.Comments) != 2 || !strings.Contains(got.BodyHTML, "markdown-alert-note") {
-		t.Errorf("got %d comments and a body of %d bytes", len(got.Comments), len(got.BodyHTML))
+	if len(got.Comments()) != 2 || !strings.Contains(got.BodyHTML, "markdown-alert-note") {
+		t.Errorf("got %d comments and a body of %d bytes", len(got.Comments()), len(got.BodyHTML))
 	}
 }
 

@@ -21,10 +21,10 @@ func sample(paragraphs int) ticket.Ticket {
 		Ref:      ticket.Ref{Repo: ticket.Repo{Owner: "cam", Name: "specto"}, Number: 7},
 		Title:    "A title",
 		BodyHTML: body.String(),
-		Comments: []ticket.Comment{
+		Timeline: ticket.CommentEntries([]ticket.Comment{
 			{Author: "ann", BodyHTML: "<p>First comment</p>"},
 			{Author: "bob", BodyHTML: "<p>Second comment</p>" + strings.Repeat("<p>More</p>", 10)},
-		},
+		}...),
 	}
 }
 

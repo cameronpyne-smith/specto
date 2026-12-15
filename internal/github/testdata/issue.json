@@ -10,17 +10,39 @@
         "stateReason": null,
         "createdAt": "2026-03-04T09:15:00Z",
         "bodyHTML": "<p dir=\"auto\">The lamp <strong>flickers</strong> for a minute at dusk.</p>",
-        "author": { "login": "keeper" },
+        "author": {
+          "login": "keeper"
+        },
         "labels": {
           "nodes": [
-            { "name": "bug", "color": "d73a4a" },
-            { "name": "needs triage", "color": "ededed" }
+            {
+              "name": "bug",
+              "color": "d73a4a"
+            },
+            {
+              "name": "needs triage",
+              "color": "ededed"
+            }
           ]
         },
-        "assignees": { "nodes": [{ "login": "keeper" }, { "login": "mate" }] },
-        "milestone": { "title": "Spring refit" },
-        "comments": {
-          "pageInfo": { "hasNextPage": false, "endCursor": "Y3Vyc29yOjM=" },
+        "assignees": {
+          "nodes": [
+            {
+              "login": "keeper"
+            },
+            {
+              "login": "mate"
+            }
+          ]
+        },
+        "milestone": {
+          "title": "Spring refit"
+        },
+        "timelineItems": {
+          "pageInfo": {
+            "hasNextPage": false,
+            "endCursor": "Y3Vyc29yOjM="
+          },
           "nodes": [
             {
               "url": "https://github.com/example/lighthouse/issues/12#issuecomment-1",
@@ -28,7 +50,10 @@
               "bodyHTML": "<p dir=\"auto\">Seen it too.</p>",
               "isMinimized": false,
               "minimizedReason": null,
-              "author": { "login": "mate" }
+              "author": {
+                "login": "mate"
+              },
+              "__typename": "IssueComment"
             },
             {
               "url": "https://github.com/example/lighthouse/issues/12#issuecomment-2",
@@ -36,7 +61,8 @@
               "bodyHTML": "<p dir=\"auto\">Buy cheap lamps here</p>",
               "isMinimized": true,
               "minimizedReason": "spam",
-              "author": null
+              "author": null,
+              "__typename": "IssueComment"
             }
           ]
         }

@@ -10,15 +10,44 @@
         "stateReason": "COMPLETED",
         "createdAt": "2026-01-01T00:00:00Z",
         "bodyHTML": "<p dir=\"auto\">Body</p>",
-        "author": { "login": "keeper" },
-        "labels": { "nodes": [] },
-        "assignees": { "nodes": [] },
+        "author": {
+          "login": "keeper"
+        },
+        "labels": {
+          "nodes": []
+        },
+        "assignees": {
+          "nodes": []
+        },
         "milestone": null,
-        "comments": {
-          "pageInfo": { "hasNextPage": true, "endCursor": "CURSOR-1" },
+        "timelineItems": {
+          "pageInfo": {
+            "hasNextPage": true,
+            "endCursor": "CURSOR-1"
+          },
           "nodes": [
-            { "url": "u1", "createdAt": "2026-01-02T00:00:00Z", "bodyHTML": "<p>one</p>", "isMinimized": false, "minimizedReason": null, "author": { "login": "a" } },
-            { "url": "u2", "createdAt": "2026-01-03T00:00:00Z", "bodyHTML": "<p>two</p>", "isMinimized": false, "minimizedReason": null, "author": { "login": "b" } }
+            {
+              "url": "u1",
+              "createdAt": "2026-01-02T00:00:00Z",
+              "bodyHTML": "<p>one</p>",
+              "isMinimized": false,
+              "minimizedReason": null,
+              "author": {
+                "login": "a"
+              },
+              "__typename": "IssueComment"
+            },
+            {
+              "url": "u2",
+              "createdAt": "2026-01-03T00:00:00Z",
+              "bodyHTML": "<p>two</p>",
+              "isMinimized": false,
+              "minimizedReason": null,
+              "author": {
+                "login": "b"
+              },
+              "__typename": "IssueComment"
+            }
           ]
         }
       }

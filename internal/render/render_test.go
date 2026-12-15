@@ -173,11 +173,11 @@ func sampleTicket(t *testing.T) ticket.Ticket {
 		Assignees: []string{"keeper", "mate"},
 		Milestone: "Spring refit",
 		BodyHTML:  `<p dir="auto">The lamp <strong>flickers</strong>.</p><p><img src="https://example.com/lamp.png" alt="The lamp"></p>`,
-		Comments: []ticket.Comment{
+		Timeline: ticket.CommentEntries([]ticket.Comment{
 			{Author: "mate", CreatedAt: created.Add(45 * time.Minute), URL: base + "#issuecomment-1", BodyHTML: read(t, "comment-1.html")},
 			{Author: "ghost", CreatedAt: created.Add(26 * time.Hour), URL: base + "#issuecomment-2", BodyHTML: `<p>Buy <a href="https://example.com">lamps</a></p>`, Hidden: true, HiddenReason: "spam"},
 			{Author: "keeper", CreatedAt: created.Add(72 * time.Hour), URL: base + "#issuecomment-3", BodyHTML: ""},
-		},
+		}...),
 	}
 }
 

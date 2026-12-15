@@ -28,7 +28,7 @@ func Ticket(t ticket.Ticket, opts Options) Document {
 	doc.Lines = append(doc.Lines, ruleLine, Line{})
 	doc.Lines = append(doc.Lines, l.body(t.BodyHTML, t.URL, width)...)
 
-	for _, comment := range t.Comments {
+	for _, comment := range t.Comments() {
 		doc.Lines = append(doc.Lines, Line{})
 		doc.Comments = append(doc.Comments, len(doc.Lines))
 		doc.Lines = append(doc.Lines, commentHeader(comment, width, opts.Now), Line{})

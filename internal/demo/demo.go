@@ -47,10 +47,10 @@ func Ticket(now time.Time) ticket.Ticket {
 		Assignees: []string{"cameronpyne-smith", "octocat"},
 		Milestone: "v1",
 		BodyHTML:  body,
-		Comments: []ticket.Comment{
-			{Author: "octocat", CreatedAt: ago(2 * 24 * time.Hour), URL: address + "#issuecomment-1", BodyHTML: comment},
-			{Author: "ghost", CreatedAt: ago(5 * time.Hour), URL: address + "#issuecomment-2", BodyHTML: `<p dir="auto">An old remark that no longer applies.</p>`, Hidden: true, HiddenReason: "outdated"},
-			{Author: "cameronpyne-smith", CreatedAt: ago(10 * time.Minute), URL: address + "#issuecomment-3", BodyHTML: `<p dir="auto">The last comment. Short.</p>`},
+		Timeline: []ticket.Entry{
+			{At: ago(2 * 24 * time.Hour), Comment: &ticket.Comment{Author: "octocat", CreatedAt: ago(2 * 24 * time.Hour), URL: address + "#issuecomment-1", BodyHTML: comment}},
+			{At: ago(5 * time.Hour), Comment: &ticket.Comment{Author: "ghost", CreatedAt: ago(5 * time.Hour), URL: address + "#issuecomment-2", BodyHTML: `<p dir="auto">An old remark that no longer applies.</p>`, Hidden: true, HiddenReason: "outdated"}},
+			{At: ago(10 * time.Minute), Comment: &ticket.Comment{Author: "cameronpyne-smith", CreatedAt: ago(10 * time.Minute), URL: address + "#issuecomment-3", BodyHTML: `<p dir="auto">The last comment. Short.</p>`}},
 		},
 	}
 }
