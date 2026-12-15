@@ -15,11 +15,20 @@ import (
 
 type Config struct {
 	Tickets map[string]ticket.Repo
+	Images  string
 }
 
 type file struct {
 	Tickets map[string]string `json:"tickets"`
+	Images  string            `json:"images"`
 }
+
+const (
+	ImagesAuto   = "auto"
+	ImagesSixel  = "sixel"
+	ImagesBlocks = "blocks"
+	ImagesOff    = "off"
+)
 
 func Path() (string, error) {
 	dir, err := os.UserConfigDir()
@@ -32,7 +41,7 @@ func Path() (string, error) {
 func Load(path string) (Config, error) {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return Config{}, nil
+		return Config{Images: ImagesAuto}, nil
 	}
 	if err != nil {
 		return Config{}, err
@@ -55,7 +64,14 @@ func parse(data []byte) (Config, error) {
 		return Config{}, errors.New("unexpected content after the settings")
 	}
 
-	cfg := Config{Tickets: make(map[string]ticket.Repo, len(raw.Tickets))}
+	cfg := Config{Tickets: make(map[string]ticket.Repo, len(raw.Tickets)), Images: raw.Images}
+	switch cfg.Images {
+	case "":
+		cfg.Images = ImagesAuto
+	case ImagesAuto, ImagesSixel, ImagesBlocks, ImagesOff:
+	default:
+		return Config{}, fmt.Errorf("images: %q is not one of auto, sixel, blocks or off", raw.Images)
+	}
 	for source, target := range raw.Tickets {
 		key := ticket.Global
 		if source != ticket.Global {

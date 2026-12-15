@@ -2,11 +2,15 @@ package view
 
 import (
 	"context"
+	"errors"
+	"image"
 	"os"
 	"os/signal"
+	"runtime"
 	"syscall"
 	"time"
 
+	"github.com/cameronpyne-smith/specto/internal/picture"
 	"github.com/cameronpyne-smith/specto/internal/term"
 	"github.com/cameronpyne-smith/specto/internal/ticket"
 )
@@ -14,13 +18,19 @@ import (
 const (
 	enterScreen  = "\x1b[?1049h\x1b[?25l\x1b[?1000h\x1b[?1006h"
 	leaveScreen  = "\x1b[?1006l\x1b[?1000l\x1b[?25h\x1b[?1049l"
+	askCellSize  = "\x1b[16t"
+	askFeatures  = "\x1b[c"
 	escapeWindow = 40 * time.Millisecond
+	settleWindow = 400 * time.Millisecond
+	downloads    = 4
 )
 
 type Options struct {
-	Label string
-	Fetch func(context.Context) (ticket.Ticket, error)
-	Now   func() time.Time
+	Label     string
+	Fetch     func(context.Context) (ticket.Ticket, error)
+	LoadImage func(context.Context, string) ([]byte, error)
+	Images    string
+	Now       func() time.Time
 }
 
 type loaded struct {
@@ -28,10 +38,24 @@ type loaded struct {
 	err    error
 }
 
-func Run(ctx context.Context, tty *term.Terminal, opts Options) error {
+type imageResult struct {
+	url      string
+	image    *image.NRGBA
+	err      error
+	key      pictureKey
+	drawable *drawable
+}
+
+func Run(parent context.Context, tty *term.Terminal, opts Options) error {
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
+	if opts.LoadImage == nil {
+		opts.LoadImage = func(context.Context, string) ([]byte, error) { return nil, errors.New("images are not available") }
+	}
+	ctx, cancel := context.WithCancel(parent)
+	defer cancel()
+
 	if err := tty.Raw(); err != nil {
 		return err
 	}
@@ -39,13 +63,12 @@ func Run(ctx context.Context, tty *term.Terminal, opts Options) error {
 	tty.Write([]byte(enterScreen))
 	defer tty.Write([]byte(leaveScreen))
 
-	m := &model{label: opts.Label, now: opts.Now}
+	m := newModel(opts.Label, opts.Now, parseMode(opts.Images))
 	measure := func() {
 		if size, err := tty.Size(); err == nil && size.Cols > 0 && size.Rows > 0 {
 			m.resize(size.Cols, size.Rows)
 		}
 	}
-	draw := func() { tty.Write(m.frame()) }
 
 	input := make(chan []byte)
 	go func() {
@@ -53,7 +76,11 @@ func Run(ctx context.Context, tty *term.Terminal, opts Options) error {
 		for {
 			n, err := tty.Read(buf)
 			if n > 0 {
-				input <- append([]byte(nil), buf[:n]...)
+				select {
+				case input <- append([]byte(nil), buf[:n]...):
+				case <-ctx.Done():
+					return
+				}
 			}
 			if err != nil {
 				close(input)
@@ -79,8 +106,57 @@ func Run(ctx context.Context, tty *term.Terminal, opts Options) error {
 		}()
 	}
 
+	images := make(chan imageResult)
+	deliver := func(result imageResult) {
+		select {
+		case images <- result:
+		case <-ctx.Done():
+		}
+	}
+	downloadSlots := make(chan struct{}, downloads)
+	prepareSlots := make(chan struct{}, max(runtime.NumCPU()-1, 1))
+	dispatch := func() {
+		for _, j := range m.takeJobs() {
+			if j.download != "" {
+				go func() {
+					downloadSlots <- struct{}{}
+					defer func() { <-downloadSlots }()
+					data, err := opts.LoadImage(ctx, j.download)
+					var decoded *image.NRGBA
+					if err == nil {
+						decoded, err = picture.Decode(data)
+					}
+					deliver(imageResult{url: j.download, image: decoded, err: err})
+				}()
+				continue
+			}
+			go func() {
+				prepareSlots <- struct{}{}
+				defer func() { <-prepareSlots }()
+				scaled := picture.Scale(j.source, j.prepare.width, j.prepare.height)
+				d := &drawable{pixels: scaled}
+				if j.prepare.sixel {
+					d = &drawable{indexed: picture.Quantise(scaled)}
+				}
+				deliver(imageResult{key: j.prepare, drawable: d})
+			}()
+		}
+	}
+	draw := func() {
+		dispatch()
+		tty.Write(m.frame())
+	}
+
 	measure()
 	load()
+	query := askCellSize
+	if m.mode == modeUnknown {
+		query += askFeatures
+	}
+	if m.mode != modeOff {
+		tty.Write([]byte(query))
+	}
+	settle := time.After(settleWindow)
 	draw()
 
 	var decoder term.Decoder
@@ -109,8 +185,7 @@ func Run(ctx context.Context, tty *term.Terminal, opts Options) error {
 			if !open {
 				return nil
 			}
-			quit := handle(decoder.Feed(data))
-			if quit {
+			if handle(decoder.Feed(data)) {
 				return nil
 			}
 			flush = nil
@@ -124,6 +199,21 @@ func Run(ctx context.Context, tty *term.Terminal, opts Options) error {
 			}
 		case <-resized:
 			measure()
+			if m.mode != modeOff {
+				tty.Write([]byte(askCellSize))
+			}
+			draw()
+		case <-settle:
+			settle = nil
+			size, _ := tty.Size()
+			m.settle(size)
+			draw()
+		case result := <-images:
+			if result.drawable != nil {
+				m.picturePrepared(result.key, result.drawable)
+			} else {
+				m.imageLoaded(result.url, result.image, result.err)
+			}
 			draw()
 		case result := <-results:
 			loading = false

@@ -59,13 +59,22 @@ type Line struct {
 }
 
 type Image struct {
-	URL  string
-	Alt  string
-	Link string
-	Line int
-	Col  int
-	Cols int
-	Rows int
+	URL    string
+	Alt    string
+	Link   string
+	Width  int
+	Height int
+	Line   int
+	Col    int
+	Cols   int
+	Rows   int
+}
+
+type ImageRequest struct {
+	URL     string
+	Width   int
+	Height  int
+	MaxCols int
 }
 
 type Document struct {

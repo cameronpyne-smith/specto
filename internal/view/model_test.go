@@ -28,8 +28,8 @@ func sample(paragraphs int) ticket.Ticket {
 	}
 }
 
-func newModel(cols, rows, paragraphs int) *model {
-	m := &model{label: "cam/specto#7", now: func() time.Time { return time.Time{} }}
+func sized(cols, rows, paragraphs int) *model {
+	m := newModel("cam/specto#7", func() time.Time { return time.Time{} }, modeOff)
 	m.resize(cols, rows)
 	m.setTicket(sample(paragraphs))
 	return m
@@ -65,7 +65,7 @@ func screen(m *model) []string {
 }
 
 func TestScrolling(t *testing.T) {
-	m := newModel(60, 11, 40)
+	m := sized(60, 11, 40)
 	bottom := m.maxTop()
 	if bottom < 50 {
 		t.Fatalf("document is only %d lines past the pane", bottom)
@@ -89,7 +89,7 @@ func TestScrolling(t *testing.T) {
 }
 
 func TestCommentJumps(t *testing.T) {
-	m := newModel(60, 8, 30)
+	m := sized(60, 8, 30)
 	first, second := m.doc.Comments[0], m.doc.Comments[1]
 	steps := []struct {
 		input string
@@ -111,7 +111,7 @@ func TestCommentJumps(t *testing.T) {
 }
 
 func TestActions(t *testing.T) {
-	m := newModel(60, 10, 5)
+	m := sized(60, 10, 5)
 	for input, want := range map[string]action{"q": actionQuit, "\x03": actionQuit, "r": actionReload, "j": actionNone, "x": actionNone} {
 		if got := keys(m, input); got != want {
 			t.Errorf("%q gave action %v, want %v", input, got, want)
@@ -120,7 +120,7 @@ func TestActions(t *testing.T) {
 }
 
 func TestFrame(t *testing.T) {
-	m := newModel(60, 10, 40)
+	m := sized(60, 10, 40)
 	rows := screen(m)
 	if len(rows) != 10 || rows[0] != " A title" {
 		t.Fatalf("first row %q of %d", rows[0], len(rows))
@@ -145,21 +145,21 @@ func TestFrame(t *testing.T) {
 }
 
 func TestStatusHintsAppearWhenThereIsRoom(t *testing.T) {
-	wide, narrow := newModel(100, 10, 3), newModel(40, 10, 3)
+	wide, narrow := sized(100, 10, 3), sized(40, 10, 3)
 	if !strings.Contains(screen(wide)[9], "q quit") {
 		t.Errorf("wide status %q", screen(wide)[9])
 	}
-	if strings.Contains(screen(narrow)[9], "q quit") {
+	if strings.Contains(screen(narrow)[9], "j/k scroll") || !strings.Contains(screen(narrow)[9], "q quit") {
 		t.Errorf("narrow status %q", screen(narrow)[9])
 	}
-	tall := newModel(100, 80, 3)
+	tall := sized(100, 80, 3)
 	if !strings.HasSuffix(screen(tall)[79], "All ") {
 		t.Errorf("short document status %q", screen(tall)[79])
 	}
 }
 
 func TestLoadingScreen(t *testing.T) {
-	m := &model{label: "cam/specto#7", now: time.Now}
+	m := newModel("cam/specto#7", time.Now, modeOff)
 	m.resize(40, 6)
 	rows := screen(m)
 	if !strings.Contains(rows[1], "Loading cam/specto#7…") {
@@ -172,7 +172,7 @@ func TestLoadingScreen(t *testing.T) {
 }
 
 func TestMessageShowsUntilNextKey(t *testing.T) {
-	m := newModel(80, 10, 3)
+	m := sized(80, 10, 3)
 	m.message = "Reload failed: no network"
 	if status := screen(m)[9]; !strings.Contains(status, "Reload failed: no network") {
 		t.Errorf("status %q", status)
@@ -184,7 +184,7 @@ func TestMessageShowsUntilNextKey(t *testing.T) {
 }
 
 func TestResizeKeepsPlaceAndFits(t *testing.T) {
-	m := newModel(100, 20, 60)
+	m := sized(100, 20, 60)
 	keys(m, "G")
 	top := m.top
 	m.resize(100, 10)

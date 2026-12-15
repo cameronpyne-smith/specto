@@ -1,7 +1,10 @@
 package demo
 
 import (
+	"context"
 	_ "embed"
+	"errors"
+	"strings"
 	"time"
 
 	"github.com/cameronpyne-smith/specto/internal/ticket"
@@ -12,6 +15,16 @@ var body string
 
 //go:embed comment.html
 var comment string
+
+//go:embed lighthouse.png
+var lighthouse []byte
+
+func LoadImage(_ context.Context, url string) ([]byte, error) {
+	if strings.HasSuffix(url, "/internal/demo/lighthouse.png") {
+		return lighthouse, nil
+	}
+	return nil, errors.New("the demo has no such image")
+}
 
 const address = "https://github.com/cameronpyne-smith/specto/issues/1"
 

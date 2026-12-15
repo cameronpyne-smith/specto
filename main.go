@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
@@ -15,6 +16,7 @@ import (
 	"github.com/cameronpyne-smith/specto/internal/demo"
 	"github.com/cameronpyne-smith/specto/internal/github"
 	"github.com/cameronpyne-smith/specto/internal/gitrepo"
+	"github.com/cameronpyne-smith/specto/internal/picture"
 	"github.com/cameronpyne-smith/specto/internal/render"
 	"github.com/cameronpyne-smith/specto/internal/term"
 	"github.com/cameronpyne-smith/specto/internal/ticket"
@@ -103,27 +105,40 @@ func run(ctx context.Context, args []string, env environment) int {
 		return exitOK
 	}
 
-	var opts view.Options
+	var parsed ticket.Ref
 	switch {
 	case *showDemo && flags.NArg() == 0:
-		opts.Label = "demo"
-		opts.Fetch = func(context.Context) (ticket.Ticket, error) { return demo.Ticket(time.Now()), nil }
 	case !*showDemo && flags.NArg() == 1:
-		parsed, err := ticket.Parse(flags.Arg(0))
-		if err != nil {
+		var err error
+		if parsed, err = ticket.Parse(flags.Arg(0)); err != nil {
 			fmt.Fprintf(stderr, "specto: %v\n", err)
 			return exitUsage
 		}
-		ref, err := resolve(parsed)
+	default:
+		fmt.Fprint(stderr, usage)
+		return exitUsage
+	}
+
+	cfg, err := loadConfig()
+	if err != nil {
+		fmt.Fprintf(stderr, "specto: %v\n", err)
+		return exitFailure
+	}
+	opts := view.Options{Images: cfg.Images}
+	if *showDemo {
+		opts.Label = "demo"
+		opts.Fetch = func(context.Context) (ticket.Ticket, error) { return demo.Ticket(time.Now()), nil }
+		opts.LoadImage = demo.LoadImage
+	} else {
+		ref, err := ticket.Resolve(parsed, cfg.Tickets, func() (ticket.Repo, error) { return gitrepo.Detect("") })
 		if err != nil {
 			fmt.Fprintf(stderr, "specto: %v\n", err)
 			return exitFailure
 		}
+		client := &http.Client{Timeout: time.Minute}
 		opts.Label = ref.String()
 		opts.Fetch = func(ctx context.Context) (ticket.Ticket, error) { return env.fetch(ctx, ref) }
-	default:
-		fmt.Fprint(stderr, usage)
-		return exitUsage
+		opts.LoadImage = func(ctx context.Context, url string) ([]byte, error) { return picture.Download(ctx, client, url) }
 	}
 
 	show := env.view
@@ -151,16 +166,10 @@ func printPlain(ctx context.Context, stdout io.Writer, opts view.Options) error 
 	return nil
 }
 
-func resolve(parsed ticket.Ref) (ticket.Ref, error) {
+func loadConfig() (config.Config, error) {
 	path, err := config.Path()
 	if err != nil {
-		return ticket.Ref{}, err
+		return config.Config{}, err
 	}
-	cfg, err := config.Load(path)
-	if err != nil {
-		return ticket.Ref{}, err
-	}
-	return ticket.Resolve(parsed, cfg.Tickets, func() (ticket.Repo, error) {
-		return gitrepo.Detect("")
-	})
+	return config.Load(path)
 }

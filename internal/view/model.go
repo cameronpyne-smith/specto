@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cameronpyne-smith/specto/internal/picture"
 	"github.com/cameronpyne-smith/specto/internal/render"
 	"github.com/cameronpyne-smith/specto/internal/term"
 	"github.com/cameronpyne-smith/specto/internal/ticket"
@@ -30,6 +31,30 @@ type model struct {
 	top     int
 	message string
 	chord   bool
+
+	mode       imageMode
+	cellWidth  int
+	cellHeight int
+	sources    map[string]*source
+	pictures   map[pictureKey]*drawable
+	placed     map[placeKey]picture.Placement
+	jobs       []job
+	selected   int
+	full       *fullView
+	encoded    map[cropKey][]byte
+}
+
+func newModel(label string, now func() time.Time, mode imageMode) *model {
+	return &model{
+		label:    label,
+		now:      now,
+		mode:     mode,
+		sources:  map[string]*source{},
+		pictures: map[pictureKey]*drawable{},
+		placed:   map[placeKey]picture.Placement{},
+		encoded:  map[cropKey][]byte{},
+		selected: -1,
+	}
 }
 
 func (m *model) margin() int {
@@ -55,12 +80,32 @@ func (m *model) scrollTo(top int) {
 	m.top = min(max(top, 0), m.maxTop())
 }
 
+func span(im render.Image) int {
+	return max(im.Rows, 1)
+}
+
 func (m *model) layout() {
 	if m.ticket == nil {
 		return
 	}
-	m.doc = render.Ticket(*m.ticket, render.Options{Width: m.width(), Now: m.now()})
+	before := m.doc.Images
+	m.placed = map[placeKey]picture.Placement{}
+	m.doc = render.Ticket(*m.ticket, render.Options{Width: m.width(), Now: m.now(), ImageCells: m.imageCells})
+	if len(before) == len(m.doc.Images) {
+		shift := 0
+		for i, old := range before {
+			if old.Line < m.top {
+				shift += span(m.doc.Images[i]) - span(old)
+			}
+		}
+		m.top += shift
+	}
+	if m.selected >= len(m.doc.Images) {
+		m.selected = -1
+	}
 	m.scrollTo(m.top)
+	m.fitFull()
+	m.plan()
 }
 
 func (m *model) resize(cols, rows int) {
@@ -73,8 +118,8 @@ func (m *model) resize(cols, rows int) {
 	m.layout()
 	if widthChanged && before > 0 {
 		position = (position*m.maxTop() + before/2) / before
+		m.scrollTo(position)
 	}
-	m.scrollTo(position)
 }
 
 func (m *model) setTicket(t ticket.Ticket) {
@@ -102,9 +147,25 @@ func (m *model) comment(direction int) {
 }
 
 func (m *model) handle(event term.Event) action {
+	if event.Kind == term.Report {
+		m.report(event.Report)
+		return actionNone
+	}
 	chord := m.chord
 	m.chord = false
 	m.message = ""
+	if event.Kind == term.Ctrl && event.Rune == 'c' {
+		return actionQuit
+	}
+	if m.full != nil {
+		switch {
+		case event.Kind == term.Escape, event.Kind == term.Enter, event.Kind == term.Backspace,
+			event.Kind == term.Rune && event.Rune == 'q':
+			m.full = nil
+			m.plan()
+		}
+		return actionNone
+	}
 	page, half := max(m.height()-1, 1), max(m.height()/2, 1)
 	switch event.Kind {
 	case term.Down:
@@ -123,10 +184,10 @@ func (m *model) handle(event term.Event) action {
 		m.scrollTo(0)
 	case term.End:
 		m.scrollTo(m.maxTop())
+	case term.Enter:
+		m.openImage()
 	case term.Ctrl:
 		switch event.Rune {
-		case 'c':
-			return actionQuit
 		case 'd':
 			m.scrollTo(m.top + half)
 		case 'u':
@@ -160,6 +221,10 @@ func (m *model) handle(event term.Event) action {
 			m.comment(1)
 		case '[':
 			m.comment(-1)
+		case 'n':
+			m.selectImage(1)
+		case 'N':
+			m.selectImage(-1)
 		case 'r':
 			return actionReload
 		}
@@ -169,7 +234,7 @@ func (m *model) handle(event term.Event) action {
 
 func (m *model) position() string {
 	switch {
-	case m.ticket == nil:
+	case m.ticket == nil || m.full != nil:
 		return ""
 	case m.maxTop() == 0:
 		return "All"
@@ -181,14 +246,28 @@ func (m *model) position() string {
 	return strconv.Itoa(m.top*100/m.maxTop()) + "%"
 }
 
-const hints = "j/k scroll · ]/[ comment · r reload · q quit"
+func (m *model) hints() []string {
+	if m.full != nil {
+		return []string{"Esc back"}
+	}
+	if len(m.doc.Images) > 0 {
+		return []string{
+			"j/k scroll · ]/[ comment · n/N image · Enter open · r reload · q quit",
+			"n/N image · Enter open · q quit",
+		}
+	}
+	return []string{"j/k scroll · ]/[ comment · r reload · q quit", "q quit"}
+}
 
 func (m *model) status() []render.Span {
 	muted := render.Style{Fg: render.ANSI(8)}
 	left := " " + m.label
 	style := muted
-	if m.message != "" {
-		left += " · " + m.message
+	switch {
+	case m.full != nil:
+		left = " " + m.describe(m.full.image)
+	case m.message != "":
+		left += " · " + strings.Join(strings.Fields(m.message), " ")
 		style = render.Style{}
 	}
 	right := m.position() + " "
@@ -196,8 +275,13 @@ func (m *model) status() []render.Span {
 	left = render.Truncate(left, room)
 	gap := room - render.StringWidth(left)
 	middle := ""
-	if m.message == "" && gap >= render.StringWidth(hints)+4 {
-		middle = hints
+	if m.message == "" || m.full != nil {
+		for _, candidate := range m.hints() {
+			if gap >= render.StringWidth(candidate)+4 {
+				middle = candidate
+				break
+			}
+		}
 	}
 	padLeft := (gap - render.StringWidth(middle)) / 2
 	padRight := gap - render.StringWidth(middle) - padLeft
@@ -211,32 +295,107 @@ func pad(n int) string {
 	return strings.Repeat(" ", max(n, 0))
 }
 
-func move(buf []byte, row int) []byte {
+func moveTo(buf []byte, row, col int) []byte {
 	buf = append(buf, "\x1b["...)
 	buf = strconv.AppendInt(buf, int64(row+1), 10)
-	return append(buf, ";1H\x1b[2K"...)
+	buf = append(buf, ';')
+	buf = strconv.AppendInt(buf, int64(col+1), 10)
+	return append(buf, 'H')
+}
+
+func clearRow(buf []byte, row int) []byte {
+	return append(moveTo(buf, row, 0), "\x1b[2K"...)
+}
+
+type sixelRun struct {
+	key         pictureKey
+	indexed     *picture.Indexed
+	row, col    int
+	first, last int
+	lastRow     int
 }
 
 func (m *model) frame() []byte {
 	buf := []byte("\x1b[?2026h")
-	height := m.height()
-	for row := range height {
-		buf = move(buf, row)
-		if m.ticket == nil {
+	muted := render.Style{Fg: render.ANSI(8)}
+	var runs []sixelRun
+	const loadingText = "loading image…"
+
+	for row := range m.height() {
+		buf = clearRow(buf, row)
+		switch {
+		case m.ticket == nil:
 			if row == 1 {
 				text := render.Truncate("  Loading "+m.label+"…", m.cols)
-				buf = render.AppendANSI(buf, []render.Span{{Text: text, Style: render.Style{Fg: render.ANSI(8)}}})
+				buf = render.AppendANSI(buf, []render.Span{{Text: text, Style: muted}})
 			}
-			continue
-		}
-		if index := m.top + row; index < len(m.doc.Lines) {
+		case m.full != nil:
+			placement := m.full.placement
+			left, top := (m.cols-placement.Cols)/2, (m.height()-placement.Rows)/2
+			if row < top || row >= top+placement.Rows {
+				continue
+			}
+			d := m.pictures[m.full.key]
+			switch {
+			case d == nil:
+				if row == top {
+					buf = render.AppendANSI(buf, []render.Span{{Text: pad(left) + render.Truncate(loadingText, m.cols-left), Style: muted}})
+				}
+			case d.pixels != nil:
+				buf = append(buf, pad(left)...)
+				buf = render.AppendANSI(buf, halfBlocks(d.pixels, row-top))
+			case d.indexed != nil && row == top:
+				runs = append(runs, sixelRun{key: m.full.key, indexed: d.indexed, row: row, col: left, last: placement.Rows - 1})
+			}
+		default:
+			index := m.top + row
+			if index >= len(m.doc.Lines) {
+				continue
+			}
+			line := m.doc.Lines[index]
 			buf = append(buf, pad(m.margin())...)
-			buf = render.AppendANSI(buf, m.doc.Lines[index].Spans)
+			buf = render.AppendANSI(buf, line.Spans)
+			if line.Image == nil {
+				continue
+			}
+			im := m.doc.Images[line.Image.Image]
+			key, _ := m.keyFor(im)
+			d := m.pictures[key]
+			switch {
+			case d == nil:
+				if line.Image.Row == 0 {
+					buf = render.AppendANSI(buf, []render.Span{{Text: render.Truncate(loadingText, im.Cols), Style: muted}})
+				}
+			case d.pixels != nil:
+				buf = render.AppendANSI(buf, halfBlocks(d.pixels, line.Image.Row))
+			case d.indexed != nil:
+				if last := len(runs) - 1; last >= 0 && runs[last].key == key && runs[last].last == line.Image.Row-1 && runs[last].lastRow == row-1 {
+					runs[last].last, runs[last].lastRow = line.Image.Row, row
+					continue
+				}
+				runs = append(runs, sixelRun{
+					key: key, indexed: d.indexed, row: row, col: m.margin() + line.Width(),
+					first: line.Image.Row, last: line.Image.Row, lastRow: row,
+				})
+			}
 		}
 	}
 	if m.rows > 1 {
-		buf = move(buf, m.rows-1)
+		buf = clearRow(buf, m.rows-1)
 		buf = render.AppendANSI(buf, m.status())
 	}
+
+	encoded := map[cropKey][]byte{}
+	for _, run := range runs {
+		crop := cropKey{run.key, run.first * m.cellHeight, (run.last + 1) * m.cellHeight}
+		data, cached := m.encoded[crop]
+		if !cached {
+			data = run.indexed.Sixel(crop.top, crop.bottom)
+		}
+		encoded[crop] = data
+		buf = moveTo(buf, run.row, run.col)
+		buf = append(buf, data...)
+	}
+	m.encoded = encoded
 	return append(buf, "\x1b[?2026l"...)
 }

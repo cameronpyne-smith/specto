@@ -72,6 +72,7 @@ func TestLoadRejects(t *testing.T) {
 		"bad source":                  `{"tickets": {"some-app": "cam/tickets"}}`,
 		"sources differ only by case": `{"tickets": {"cam/app": "a/b", "Cam/App": "c/d"}}`,
 		"wrong type":                  `{"tickets": ["a/b"]}`,
+		"unknown image mode":          `{"images": "kitty"}`,
 	}
 	for name, content := range cases {
 		path := write(t, content)
@@ -108,5 +109,24 @@ func TestPathDefaultsToDotConfig(t *testing.T) {
 	}
 	if want := filepath.Join(home, ".config", "specto", "config.json"); got != want {
 		t.Errorf("Path() = %q, want %q", got, want)
+	}
+}
+
+func TestLoadImages(t *testing.T) {
+	missing, err := Load(filepath.Join(t.TempDir(), "absent.json"))
+	if err != nil || missing.Images != ImagesAuto {
+		t.Errorf("missing file: %q, %v", missing.Images, err)
+	}
+	for content, want := range map[string]string{
+		`{}`:                   ImagesAuto,
+		`{"images": "auto"}`:   ImagesAuto,
+		`{"images": "sixel"}`:  ImagesSixel,
+		`{"images": "blocks"}`: ImagesBlocks,
+		`{"images": "off"}`:    ImagesOff,
+	} {
+		cfg, err := Load(write(t, content))
+		if err != nil || cfg.Images != want {
+			t.Errorf("%s: %q, %v", content, cfg.Images, err)
+		}
 	}
 }

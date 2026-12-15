@@ -11,7 +11,7 @@ const (
 )
 
 type layouter struct {
-	imageCells func(url string, maxCols int) (cols, rows int, ok bool)
+	imageCells func(ImageRequest) (cols, rows int, ok bool)
 	images     []Image
 	depth      int
 }
@@ -21,7 +21,7 @@ func (l *layouter) register(ref *imageRef, cols, rows int) int {
 	if link == "" {
 		link = ref.url
 	}
-	l.images = append(l.images, Image{URL: ref.url, Alt: ref.alt, Link: link, Cols: cols, Rows: rows})
+	l.images = append(l.images, Image{URL: ref.url, Alt: ref.alt, Link: link, Width: ref.width, Height: ref.height, Cols: cols, Rows: rows})
 	return len(l.images) - 1
 }
 
@@ -116,7 +116,7 @@ func (l *layouter) paragraph(inlines []inline, width int, base Style, align alig
 	}
 	for _, in := range inlines {
 		if in.image != nil && blockImages && l.imageCells != nil {
-			if cols, rows, ok := l.imageCells(in.image.url, width); ok && cols > 0 && rows > 0 {
+			if cols, rows, ok := l.imageCells(ImageRequest{URL: in.image.url, Width: in.image.width, Height: in.image.height, MaxCols: width}); ok && cols > 0 && rows > 0 {
 				flush()
 				index := l.register(in.image, min(cols, width), rows)
 				for row := range rows {

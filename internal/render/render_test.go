@@ -186,7 +186,7 @@ func TestTicketSnapshot(t *testing.T) {
 	doc := Ticket(sampleTicket(t), Options{Width: 72, Now: now})
 	snapshot(t, "ticket.72.golden", dumpDocument(doc))
 
-	withImages := Ticket(sampleTicket(t), Options{Width: 72, Now: now, ImageCells: func(url string, maxCols int) (int, int, bool) {
+	withImages := Ticket(sampleTicket(t), Options{Width: 72, Now: now, ImageCells: func(ImageRequest) (int, int, bool) {
 		return 30, 4, true
 	}})
 	snapshot(t, "ticket.images.72.golden", dumpDocument(withImages))
@@ -466,7 +466,7 @@ func TestUnsafeContentIsNeutralised(t *testing.T) {
 func TestImagesBecomeBlocksOnceTheirSizeIsKnown(t *testing.T) {
 	source := `<p>Before <a href="https://example.com/full"><img src="https://example.com/a.png" alt="A"></a> after.</p>
 <table><tr><td><img src="https://example.com/b.png" alt="B"></td></tr></table>
-<blockquote><p><img src="https://example.com/c.png"></p></blockquote>`
+<blockquote><p><img src="https://example.com/c.png" width="300" height="20px"></p></blockquote>`
 	sample := ticket.Ticket{BodyHTML: source, URL: base}
 
 	unknown := Ticket(sample, Options{Width: 40})
@@ -485,13 +485,17 @@ func TestImagesBecomeBlocksOnceTheirSizeIsKnown(t *testing.T) {
 		}
 	}
 
-	asked := map[string]int{}
-	known := Ticket(sample, Options{Width: 40, ImageCells: func(url string, maxCols int) (int, int, bool) {
-		asked[url] = maxCols
+	asked, hints := map[string]int{}, map[string][2]int{}
+	known := Ticket(sample, Options{Width: 40, ImageCells: func(request ImageRequest) (int, int, bool) {
+		asked[request.URL] = request.MaxCols
+		hints[request.URL] = [2]int{request.Width, request.Height}
 		return 12, 3, true
 	}})
 	if asked["https://example.com/a.png"] != 40 || asked["https://example.com/c.png"] != 38 {
 		t.Errorf("widths offered: %v", asked)
+	}
+	if hints["https://example.com/c.png"] != [2]int{300, 20} || hints["https://example.com/a.png"] != [2]int{} {
+		t.Errorf("size hints: %v", hints)
 	}
 	if _, ok := asked["https://example.com/b.png"]; ok {
 		t.Error("an image inside a table was offered block layout")

@@ -13,7 +13,7 @@ const MaxWidth = 100
 type Options struct {
 	Width      int
 	Now        time.Time
-	ImageCells func(url string, maxCols int) (cols, rows int, ok bool)
+	ImageCells func(ImageRequest) (cols, rows int, ok bool)
 }
 
 func Ticket(t ticket.Ticket, opts Options) Document {

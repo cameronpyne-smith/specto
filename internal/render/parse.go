@@ -460,8 +460,16 @@ func (p *parser) image(n *html.Node, c *container, ctx context) {
 	c.pending = append(c.pending, inline{
 		attr:  ctx.attr,
 		link:  ctx.link,
-		image: &imageRef{url: source, alt: alt, link: ctx.link},
+		image: &imageRef{url: source, alt: alt, link: ctx.link, width: pixels(value(n, "width")), height: pixels(value(n, "height"))},
 	})
+}
+
+func pixels(attribute string) int {
+	n, err := strconv.Atoi(strings.TrimSuffix(strings.TrimSpace(attribute), "px"))
+	if err != nil || n < 1 || n > 1<<15 {
+		return 0
+	}
+	return n
 }
 
 func (p *parser) maths(n *html.Node, c *container, ctx context) {

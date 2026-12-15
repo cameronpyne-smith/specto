@@ -30,9 +30,11 @@ const (
 )
 
 type imageRef struct {
-	url  string
-	alt  string
-	link string
+	url    string
+	alt    string
+	link   string
+	width  int
+	height int
 }
 
 type inline struct {
