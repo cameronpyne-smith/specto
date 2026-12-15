@@ -10,6 +10,7 @@ specto https://github.com/owner/repo/issues/123   issue or pull request address
 specto pr                                         pull request of the branch checked out here
 specto pr 45                                      pull request 45 of this folder's repository
 specto --demo                                     built-in sample ticket to check your styling setup, no network or token needed
+specto --demo pr                                  built-in sample pull request
 ```
 
 Linux only (including WSL).
@@ -100,9 +101,22 @@ The optional config file is `~/.config/specto/config.json` (`$XDG_CONFIG_HOME/sp
 | `]` / `[` | next / previous comment |
 | `n` / `N` | next / previous image |
 | `Enter` | open the selected image full-pane (`Esc` or `q` to go back) |
-| `o` | fold or unfold all details blocks |
+| `o` | fold or unfold all details blocks, passed checks, bot comments and resolved threads |
+| `t` | show or hide events (pushes, closes, review requests); shown on pull requests, hidden on tickets |
+| `Tab` | pull requests: switch between the conversation and the changed files |
 | `r` | reload the ticket |
 | `q`, `Ctrl-c` | quit |
+
+In the files view of a pull request:
+
+| Key | Action |
+| --- | --- |
+| `]` / `[` | next / previous file |
+| `n` / `N` | next / previous hunk |
+| `Enter` | fold or unfold the current file |
+| `o` | fold or unfold every file |
+
+Generated files (lock files and the like) and very large diffs start folded.
 
 When the output is not a terminal (`specto 123 | less`), specto prints the ticket as plain text instead.
 

@@ -216,3 +216,23 @@ func CommentEntries(comments ...Comment) []Entry {
 	}
 	return entries
 }
+
+type FileStatus int
+
+const (
+	FileModified FileStatus = iota
+	FileAdded
+	FileRemoved
+	FileRenamed
+	FileCopied
+)
+
+type File struct {
+	Path      string
+	Previous  string
+	Status    FileStatus
+	Additions int
+	Deletions int
+	Patch     string
+	Viewed    bool
+}

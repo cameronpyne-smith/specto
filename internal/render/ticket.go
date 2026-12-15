@@ -16,6 +16,7 @@ type Options struct {
 	ImageCells func(ImageRequest) (cols, rows int, ok bool)
 	Expand     bool
 	Events     bool
+	Open       map[string]bool
 }
 
 func Ticket(t ticket.Ticket, opts Options) Document {

@@ -1,6 +1,8 @@
 package demo
 
 import (
+	_ "embed"
+	"encoding/json"
 	"time"
 
 	"github.com/cameronpyne-smith/specto/internal/ticket"
@@ -128,4 +130,30 @@ func PullRequest(now time.Time) ticket.Ticket {
 			{At: ago(3 * time.Hour), Event: &ticket.Event{Kind: ticket.EventReviewRequested, Actor: "keeper", Subject: "pilot"}},
 		},
 	}
+}
+
+//go:embed files.json
+var filesJSON []byte
+
+func Files() ([]ticket.File, error) {
+	var raw []struct {
+		Filename  string `json:"filename"`
+		Previous  string `json:"previous_filename"`
+		Status    string `json:"status"`
+		Additions int    `json:"additions"`
+		Deletions int    `json:"deletions"`
+		Patch     string `json:"patch"`
+	}
+	if err := json.Unmarshal(filesJSON, &raw); err != nil {
+		return nil, err
+	}
+	statuses := map[string]ticket.FileStatus{"added": ticket.FileAdded, "removed": ticket.FileRemoved, "renamed": ticket.FileRenamed}
+	files := make([]ticket.File, len(raw))
+	for i, f := range raw {
+		files[i] = ticket.File{Path: f.Filename, Previous: f.Previous, Status: statuses[f.Status], Additions: f.Additions, Deletions: f.Deletions, Patch: f.Patch}
+	}
+	if len(files) > 3 {
+		files[3].Viewed = true
+	}
+	return files, nil
 }

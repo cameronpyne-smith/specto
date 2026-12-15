@@ -28,6 +28,7 @@ const (
 type Options struct {
 	Label     string
 	Fetch     func(context.Context) (ticket.Ticket, error)
+	Files     func(context.Context, ticket.Ref) ([]ticket.File, error)
 	LoadImage func(context.Context, string) ([]byte, error)
 	Images    string
 	Now       func() time.Time
@@ -36,6 +37,12 @@ type Options struct {
 type loaded struct {
 	ticket ticket.Ticket
 	err    error
+}
+
+type filesResult struct {
+	ref   ticket.Ref
+	files []ticket.File
+	err   error
 }
 
 type imageResult struct {
@@ -64,6 +71,7 @@ func Run(parent context.Context, tty *term.Terminal, opts Options) error {
 	defer tty.Write([]byte(leaveScreen))
 
 	m := newModel(opts.Label, opts.Now, parseMode(opts.Images))
+	m.changes.available = opts.Files != nil
 	measure := func() {
 		if size, err := tty.Size(); err == nil && size.Cols > 0 && size.Rows > 0 {
 			m.resize(size.Cols, size.Rows)
@@ -115,8 +123,19 @@ func Run(parent context.Context, tty *term.Terminal, opts Options) error {
 	}
 	downloadSlots := make(chan struct{}, downloads)
 	prepareSlots := make(chan struct{}, max(runtime.NumCPU()-1, 1))
+	changed := make(chan filesResult)
 	dispatch := func() {
 		for _, j := range m.takeJobs() {
+			if j.files {
+				go func() {
+					files, err := opts.Files(ctx, j.ref)
+					select {
+					case changed <- filesResult{j.ref, files, err}:
+					case <-ctx.Done():
+					}
+				}()
+				continue
+			}
 			if j.download != "" {
 				go func() {
 					downloadSlots <- struct{}{}
@@ -214,6 +233,9 @@ func Run(parent context.Context, tty *term.Terminal, opts Options) error {
 			} else {
 				m.imageLoaded(result.url, result.image, result.err)
 			}
+			draw()
+		case result := <-changed:
+			m.filesLoaded(result.ref, result.files, result.err)
 			draw()
 		case result := <-results:
 			loading = false

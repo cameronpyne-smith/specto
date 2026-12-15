@@ -715,3 +715,65 @@ func TestChangedWordsAreMarked(t *testing.T) {
 		t.Errorf("rendered %q with %q reversed", rendered[2].Text(), reversed)
 	}
 }
+
+func TestFilesView(t *testing.T) {
+	now := time.Date(2026, 3, 8, 9, 15, 0, 0, time.UTC)
+	files, err := demo.Files()
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := Files(demo.PullRequest(now), files, Options{Width: 90, Now: now})
+	text := plain(doc.Lines)
+	for _, want := range []string{
+		"Files changed · 6 files · +2407 −17",
+		"  A internal/demo/testdata/sample/signal.go +20 · ✓ viewed",
+		"── ▾ M internal/demo/testdata/sample/lamp.go +14 −10 ─",
+		"── ▸ A internal/demo/testdata/sample/package-lock.json +211 · generated ─",
+		"── ▸ A internal/demo/testdata/sample/tides.csv +2161 · large ─",
+		"internal/demo/testdata/sample/keeper.go → internal/demo/testdata/sample/watch.go +1 −1",
+		"@@ -8,17 +8,21 @@ import (",
+		"14    - var ErrNoOil = errors.New(\"the lamp has no oil\")\n    ▸ ✓ resolved · internal/demo/testdata/sample/lamp.go:14",
+		"45 48           }\n      internal/demo/testdata/sample/lamp.go:45-48\n      ┃ warden · 1 day ago",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("files view lacks %q", want)
+		}
+	}
+	for _, hidden := range []string{"lamp.go:25", "day,hour,height_m", "lockfileVersion"} {
+		if strings.Contains(text, hidden) {
+			t.Errorf("files view shows %q", hidden)
+		}
+	}
+	if len(doc.Files) != 6 || !doc.Files[0].Open || doc.Files[2].Open || !doc.Files[2].Foldable || len(doc.Hunks) < 4 {
+		t.Errorf("sections %+v, %d hunks", doc.Files, len(doc.Hunks))
+	}
+	for i, section := range doc.Files {
+		if !strings.Contains(doc.Lines[section.Line].Text(), section.Path) || doc.Comments[i] != section.Line {
+			t.Errorf("section %d does not point at its header: %q", i, doc.Lines[section.Line].Text())
+		}
+	}
+	for _, line := range doc.Hunks {
+		if !strings.HasPrefix(doc.Lines[line].Text(), "@@ ") {
+			t.Errorf("hunk stop at %q", doc.Lines[line].Text())
+		}
+	}
+	for i, line := range doc.Lines {
+		if line.Width() > 90 {
+			t.Errorf("line %d is %d wide: %q", i, line.Width(), line.Text())
+		}
+	}
+
+	lock := "internal/demo/testdata/sample/package-lock.json"
+	lamp := "internal/demo/testdata/sample/lamp.go"
+	chosen := Files(demo.PullRequest(now), files, Options{Width: 90, Now: now, Open: map[string]bool{lock: true, lamp: false}})
+	text = plain(chosen.Lines)
+	if !strings.Contains(text, "lockfileVersion") || strings.Contains(text, "type Lamp struct") {
+		t.Error("the open choices were not followed")
+	}
+
+	files[0].Patch = ""
+	bare := Files(demo.PullRequest(now), files, Options{Width: 90, Now: now})
+	if bare.Files[0].Open || bare.Files[0].Foldable || !strings.Contains(plain(bare.Lines), "lamp.go +14 −10 · no diff to show") {
+		t.Errorf("a file without a patch: %+v", bare.Files[0])
+	}
+}

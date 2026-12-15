@@ -8,6 +8,7 @@ import (
 	"github.com/cameronpyne-smith/specto/internal/picture"
 	"github.com/cameronpyne-smith/specto/internal/render"
 	"github.com/cameronpyne-smith/specto/internal/term"
+	"github.com/cameronpyne-smith/specto/internal/ticket"
 )
 
 type imageMode int
@@ -43,6 +44,8 @@ type drawable struct {
 }
 
 type job struct {
+	files    bool
+	ref      ticket.Ref
 	download string
 	prepare  pictureKey
 	source   *image.NRGBA

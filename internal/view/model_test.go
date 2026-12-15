@@ -1,6 +1,7 @@
 package view
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -303,5 +304,119 @@ func TestCommentJumpsStopAtReviewsAndOpenThreads(t *testing.T) {
 		if !strings.Contains(seen[i], text) {
 			t.Errorf("stop %d is %q, want it to contain %q", i, seen[i], text)
 		}
+	}
+}
+
+func openDemoPullRequest(t *testing.T, cols, rows int) *model {
+	t.Helper()
+	m := newModel("demo", func() time.Time { return time.Time{} }, modeOff)
+	m.changes.available = true
+	m.resize(cols, rows)
+	m.setTicket(demo.PullRequest(time.Time{}))
+	return m
+}
+
+func deliverFiles(t *testing.T, m *model) {
+	t.Helper()
+	jobs := m.takeJobs()
+	if len(jobs) != 1 || !jobs[0].files || jobs[0].ref != m.ticket.Ref {
+		t.Fatalf("jobs %+v, want one request for the files", jobs)
+	}
+	files, err := demo.Files()
+	m.filesLoaded(jobs[0].ref, files, err)
+}
+
+func TestFilesViewLoadsOnTabAndRemembersBothPlaces(t *testing.T) {
+	m := openDemoPullRequest(t, 100, 20)
+	keys(m, "jjj")
+	keys(m, "\t")
+	if got := strings.Join(screen(m), "\n"); !strings.Contains(got, "Loading files…") {
+		t.Fatalf("before the files arrive:\n%s", got)
+	}
+	deliverFiles(t, m)
+	if got := screen(m); !strings.Contains(got[0], "Files changed · 6 files") || !strings.Contains(got[len(got)-1], "file 1/6") {
+		t.Fatalf("files view:\n%s", strings.Join(got, "\n"))
+	}
+	keys(m, "]]")
+	if got := screen(m); !strings.Contains(got[0], "old_log.md") || !strings.Contains(got[len(got)-1], "file 2/6") {
+		t.Fatalf("after ]]:\n%s", strings.Join(got, "\n"))
+	}
+	filesTop := m.top
+	keys(m, "\t")
+	if m.top != 3 || !strings.Contains(strings.Join(screen(m), "\n"), "rendering-test-pr → main") {
+		t.Errorf("back in the conversation at %d:\n%s", m.top, strings.Join(screen(m), "\n"))
+	}
+	keys(m, "\t")
+	if m.top != filesTop || len(m.takeJobs()) != 0 {
+		t.Errorf("returning to the files view: top %d, want %d", m.top, filesTop)
+	}
+}
+
+func TestFilesViewFolding(t *testing.T) {
+	m := openDemoPullRequest(t, 100, 20)
+	keys(m, "\t")
+	deliverFiles(t, m)
+	first := func() string { return screen(m)[0] }
+
+	keys(m, "]")
+	if !strings.Contains(first(), "▾ M internal/demo/testdata/sample/lamp.go") {
+		t.Fatalf("first file header: %q", first())
+	}
+	keys(m, "n")
+	if !strings.HasPrefix(strings.TrimSpace(first()), "@@ -8,17 +8,21 @@") {
+		t.Errorf("after n: %q", first())
+	}
+	keys(m, "n")
+	if !strings.HasPrefix(strings.TrimSpace(first()), "@@ -37,12 +41,12 @@") {
+		t.Errorf("after nn: %q", first())
+	}
+	keys(m, "N")
+	if !strings.HasPrefix(strings.TrimSpace(first()), "@@ -8,17 +8,21 @@") {
+		t.Errorf("after nnN: %q", first())
+	}
+	keys(m, "jj\r")
+	if !strings.Contains(first(), "▸ M internal/demo/testdata/sample/lamp.go") || strings.Contains(strings.Join(screen(m), "\n"), "type Lamp struct") {
+		t.Errorf("after folding from inside the file:\n%s", strings.Join(screen(m), "\n"))
+	}
+	keys(m, "\r")
+	if !strings.Contains(first(), "▾ M internal/demo/testdata/sample/lamp.go") {
+		t.Errorf("after unfolding: %q", first())
+	}
+
+	keys(m, "o")
+	if got := strings.Join(screen(m), "\n"); strings.Contains(got, "▾") || !strings.Contains(got, "▸ M internal/demo/testdata/sample/lamp.go") {
+		t.Errorf("after folding everything:\n%s", got)
+	}
+	keys(m, "o")
+	open := 0
+	for _, section := range m.doc.Files {
+		if section.Open {
+			open++
+		}
+	}
+	if open != 6 {
+		t.Errorf("%d files open after unfolding everything", open)
+	}
+}
+
+func TestFilesViewIsOnlyForPullRequests(t *testing.T) {
+	m := sized(100, 20, 3)
+	m.changes.available = true
+	keys(m, "\t")
+	if m.changes.showing || len(m.takeJobs()) != 0 || !strings.Contains(screen(m)[m.rows-1], "Only pull requests have a files view") {
+		t.Errorf("status %q", screen(m)[m.rows-1])
+	}
+
+	pr := openDemoPullRequest(t, 100, 20)
+	keys(pr, "\t")
+	jobs := pr.takeJobs()
+	pr.filesLoaded(jobs[0].ref, nil, errors.New("no network"))
+	if got := screen(pr)[0]; !strings.Contains(got, "Could not load the files: no network") {
+		t.Errorf("after a failure: %q", got)
+	}
+	pr.setTicket(demo.PullRequest(time.Time{}))
+	deliverFiles(t, pr)
+	if got := screen(pr)[0]; !strings.Contains(got, "Files changed") {
+		t.Errorf("after reloading: %q", got)
 	}
 }

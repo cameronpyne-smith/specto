@@ -63,6 +63,7 @@ type environment struct {
 	stderr io.Writer
 	fetch  fetcher
 	find   finder
+	files  func(context.Context, ticket.Ref) ([]ticket.File, error)
 	view   viewer
 }
 
@@ -70,7 +71,7 @@ const plainWidth = 80
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
-	env := environment{stdout: os.Stdout, stderr: os.Stderr, fetch: fetchFromGitHub, find: findOnGitHub}
+	env := environment{stdout: os.Stdout, stderr: os.Stderr, fetch: fetchFromGitHub, find: findOnGitHub, files: filesFromGitHub}
 	if term.IsTerminal(os.Stdout) {
 		env.view = viewOnTerminal
 	}
@@ -93,6 +94,14 @@ func findOnGitHub(ctx context.Context, repo ticket.Repo, branch string) (int, er
 		return 0, err
 	}
 	return github.New(token).FindPullRequest(ctx, repo, branch)
+}
+
+func filesFromGitHub(ctx context.Context, ref ticket.Ref) ([]ticket.File, error) {
+	token, err := github.Token(os.Getenv, github.GhAuthToken)
+	if err != nil {
+		return nil, err
+	}
+	return github.New(token).Files(ctx, ref)
 }
 
 func viewOnTerminal(ctx context.Context, opts view.Options) error {
@@ -161,6 +170,7 @@ func run(ctx context.Context, args []string, env environment) int {
 			return demo.Ticket(time.Now()), nil
 		}
 		opts.LoadImage = demo.LoadImage
+		opts.Files = func(context.Context, ticket.Ref) ([]ticket.File, error) { return demo.Files() }
 	} else {
 		ref, branch, err := resolve(parsed, pullRequest, cfg)
 		if err != nil {
@@ -183,6 +193,7 @@ func run(ctx context.Context, args []string, env environment) int {
 			}
 			return env.fetch(ctx, target)
 		}
+		opts.Files = env.files
 		opts.LoadImage = func(ctx context.Context, url string) ([]byte, error) { return picture.Download(ctx, client, url) }
 	}
 

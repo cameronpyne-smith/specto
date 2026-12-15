@@ -34,6 +34,7 @@ type model struct {
 	expand  bool
 	events  bool
 	chosen  bool
+	changes changes
 
 	mode       imageMode
 	cellWidth  int
@@ -57,6 +58,7 @@ func newModel(label string, now func() time.Time, mode imageMode) *model {
 		placed:   map[placeKey]picture.Placement{},
 		encoded:  map[cropKey][]byte{},
 		selected: -1,
+		changes:  changes{open: map[string]bool{}},
 	}
 }
 
@@ -89,6 +91,10 @@ func span(im render.Image) int {
 
 func (m *model) layout() {
 	if m.ticket == nil {
+		return
+	}
+	if m.changes.showing {
+		m.layoutFiles()
 		return
 	}
 	before := m.doc.Images
@@ -132,6 +138,13 @@ func (m *model) setTicket(t ticket.Ticket) {
 	}
 	if !m.chosen {
 		m.events = t.Kind == ticket.PullRequest
+	}
+	m.changes.state, m.changes.files = filesNone, nil
+	if t.Kind != ticket.PullRequest {
+		m.changes.showing = false
+	}
+	if m.changes.showing {
+		m.requestFiles()
 	}
 	m.layout()
 }
@@ -241,8 +254,14 @@ func (m *model) handle(event term.Event) action {
 		m.scrollTo(0)
 	case term.End:
 		m.scrollTo(m.maxTop())
+	case term.Tab:
+		m.switchView()
 	case term.Enter:
-		m.openImage()
+		if m.changes.showing {
+			m.toggleFile()
+		} else {
+			m.openImage()
+		}
 	case term.Ctrl:
 		switch event.Rune {
 		case 'd':
@@ -279,13 +298,27 @@ func (m *model) handle(event term.Event) action {
 		case '[':
 			m.comment(-1)
 		case 'n':
-			m.selectImage(1)
+			if m.changes.showing {
+				m.hunk(1)
+			} else {
+				m.selectImage(1)
+			}
 		case 'N':
-			m.selectImage(-1)
+			if m.changes.showing {
+				m.hunk(-1)
+			} else {
+				m.selectImage(-1)
+			}
 		case 'o':
-			m.toggleFolds()
+			if m.changes.showing {
+				m.toggleAllFiles()
+			} else {
+				m.toggleFolds()
+			}
 		case 't':
-			m.toggleEvents()
+			if !m.changes.showing {
+				m.toggleEvents()
+			}
 		case 'r':
 			return actionReload
 		}
@@ -311,6 +344,13 @@ func (m *model) hints() []string {
 	if m.full != nil {
 		return []string{"Esc back"}
 	}
+	if m.changes.showing {
+		return []string{
+			"j/k scroll · ]/[ file · n/N hunk · Enter fold file · o fold all · Tab conversation · q quit",
+			"]/[ file · Enter fold · o fold all · Tab conversation · q quit",
+			"Tab conversation · q quit",
+		}
+	}
 	long, short := "j/k scroll · ]/[ comment", ""
 	if len(m.doc.Images) > 0 {
 		long += " · n/N image · Enter open"
@@ -323,12 +363,19 @@ func (m *model) hints() []string {
 	if m.doc.Events > 0 {
 		long += " · t events"
 	}
+	if m.ticket != nil && m.ticket.Kind == ticket.PullRequest && m.changes.available {
+		long += " · Tab files"
+		short += "Tab files · "
+	}
 	return []string{long + " · r reload · q quit", short + "q quit"}
 }
 
 func (m *model) status() []render.Span {
 	muted := render.Style{Fg: render.ANSI(8)}
 	left := " " + m.label
+	if m.changes.showing {
+		left += " · " + m.fileLabel()
+	}
 	style := muted
 	switch {
 	case m.full != nil:

@@ -122,6 +122,7 @@ fragment thread on PullRequestReviewThread {
 type Client struct {
 	HTTP     *http.Client
 	Endpoint string
+	REST     string
 	Token    string
 }
 

@@ -91,6 +91,15 @@ type Document struct {
 	Comments []int
 	Folds    []Fold
 	Events   int
+	Files    []FileSection
+	Hunks    []int
+}
+
+type FileSection struct {
+	Path     string
+	Line     int
+	Open     bool
+	Foldable bool
 }
 
 func (l Line) Width() int {
