@@ -32,6 +32,8 @@ type model struct {
 	message string
 	chord   bool
 	expand  bool
+	events  bool
+	chosen  bool
 
 	mode       imageMode
 	cellWidth  int
@@ -91,7 +93,7 @@ func (m *model) layout() {
 	}
 	before := m.doc.Images
 	m.placed = map[placeKey]picture.Placement{}
-	m.doc = render.Ticket(*m.ticket, render.Options{Width: m.width(), Now: m.now(), ImageCells: m.imageCells, Expand: m.expand})
+	m.doc = render.Ticket(*m.ticket, render.Options{Width: m.width(), Now: m.now(), ImageCells: m.imageCells, Expand: m.expand, Events: m.events})
 	if len(before) == len(m.doc.Images) {
 		shift := 0
 		for i, old := range before {
@@ -128,7 +130,35 @@ func (m *model) setTicket(t ticket.Ticket) {
 	if t.Ref.Number > 0 {
 		m.label = t.Ref.String()
 	}
+	if !m.chosen {
+		m.events = t.Kind == ticket.PullRequest
+	}
 	m.layout()
+}
+
+func (m *model) toggleEvents() {
+	if m.doc.Events == 0 {
+		return
+	}
+	m.events, m.chosen = !m.events, true
+	m.relayout(func() { m.layout() })
+}
+
+func (m *model) relayout(change func()) {
+	anchor, offset := -1, 0
+	for i, line := range m.doc.Comments {
+		if line >= m.top {
+			anchor, offset = i, line-m.top
+			break
+		}
+	}
+	fromEnd := len(m.doc.Comments) - anchor
+	m.selected = -1
+	m.doc.Images = nil
+	change()
+	if at := len(m.doc.Comments) - fromEnd; anchor >= 0 && at >= 0 && at < len(m.doc.Comments) {
+		m.scrollTo(m.doc.Comments[at] - offset)
+	}
 }
 
 func (m *model) toggleFolds() {
@@ -254,6 +284,8 @@ func (m *model) handle(event term.Event) action {
 			m.selectImage(-1)
 		case 'o':
 			m.toggleFolds()
+		case 't':
+			m.toggleEvents()
 		case 'r':
 			return actionReload
 		}
@@ -287,6 +319,9 @@ func (m *model) hints() []string {
 	if len(m.doc.Folds) > 0 {
 		long += " · o fold"
 		short += "o fold · "
+	}
+	if m.doc.Events > 0 {
+		long += " · t events"
 	}
 	return []string{long + " · r reload · q quit", short + "q quit"}
 }

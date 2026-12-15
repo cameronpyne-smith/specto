@@ -239,6 +239,9 @@ func reviewThread(source threadNode) (thread ticket.Thread, reviewID string, ok 
 	if thread.Line == 0 {
 		thread.Line, thread.StartLine = source.OriginalLine, source.OriginalStartLine
 	}
+	if thread.StartLine >= thread.Line {
+		thread.StartLine = 0
+	}
 	if source.DiffSide == "LEFT" {
 		thread.Side = ticket.Left
 	}

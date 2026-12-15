@@ -1,0 +1,87 @@
+⟦Rendering test pull request (kitchen sink)⟧(b @https://github.com/cameronpyne-smith/specto/pull/2)
+⟦Open pull request⟧(b fg2)⟦ · cameronpyne-smith/specto#2 · ⟧(fg8)⟦keeper⟧(b)⟦ opened 2 days⟧(fg8)
+⟦ago⟧(fg8)
+⟦ enhancement ⟧(fg#000000 bg#a2eeef)
+⟦Assigned to ⟧(fg8)keeper
+⟦rendering-test-pr⟧(fg3)⟦ → ⟧(fg8)⟦main⟧(fg3)⟦ · ⟧(fg8)⟦+2407⟧(fg2)⟦ −17⟧(fg1)⟦ · 6 files⟧(fg8)
+⟦Reviews ⟧(fg8)⟦✓ ⟧(fg2)mate⟦ · ⟧(fg8)⟦✗ ⟧(fg1)warden⟦ · ● ⟧(fg8)pilot⟦ requested⟧(fg8)
+⟦Merge ⟧(fg8)⟦Changes requested⟧(fg1)⟦ · ⟧(fg8)⟦Merging is blocked⟧(fg3)⟦ · ⟧(fg8)⟦2 unresolved threads⟧(fg3)
+⟦Closes ⟧(fg8)⟦#1⟧(u fg4 @https://github.com/cameronpyne-smith/specto/issues/1) Rendering test ticket (kitchen sink)⟦ (open)⟧(fg2)
+
+⟦Checks⟧(b)⟦  ⟧(fg8)⟦✗ 1 failed⟧(fg1)⟦  ⟧(fg8)⟦● 1 running⟧(fg3)⟦  ◌ 1 queued  ⟧(fg8)⟦✓ 2 passed⟧(fg2)⟦  – 1 skipped⟧(fg8)
+⟦✗ ⟧(fg1)⟦lint⟧(u fg4 @https://github.com/cameronpyne-smith/specto/pull/2/checks)⟦  CI · failed in 4s⟧(fg8)
+⟦● ⟧(fg3)⟦end to end⟧(u fg4 @https://github.com/cameronpyne-smith/specto/pull/2/checks)⟦  CI · running⟧(fg8)
+⟦◌ ⟧(fg8)⟦deploy preview⟧(u fg4 @https://github.com/cameronpyne-smith/specto/pull/2/checks)⟦  CI · queued⟧(fg8)
+⟦▸ ⟧(fg8)⟦2 passed, 1 skipped⟧(fg8)
+⟦────────────────────────────────────────────────────────────────────────⟧(fg8)
+
+This pull request exists so specto's pull request views can be checked
+by eye. ⟦It is never merged.⟧(b)
+
+⟦What changes⟧(b)
+⟦────────────────────────────────────────────────────────────────────────⟧(fg8)
+
+⟦•⟧(fg8) ⟦lamp.go⟧(fg3): the lamp gains a colour, and brightness uses a named constant
+⟦•⟧(fg8) ⟦keeper.go⟧(fg3) is renamed to ⟦watch.go⟧(fg3) with one line changed
+⟦•⟧(fg8) ⟦signal.go⟧(fg3) is new
+
+⟦● 1 commit pushed · 2 days ago⟧(fg8)
+  ⟦8ea39be⟧(fg3 @https://github.com/cameronpyne-smith/specto/commit/8ea39be) Give the lamp a colour and add signalling⟦ · keeper⟧(fg8)
+⟦● ⟧(fg8)⟦keeper⟧(b)⟦ requested a review from warden · 1 day ago⟧(fg8)
+
+⟦▸ ⟧(fg8)⟦coverage-bot⟧(b)⟦ commented · ⟧(fg8)⟦1 day ago⟧(fg8 @https://github.com/cameronpyne-smith/specto/pull/2#issuecomment-1)⟦ · bot⟧(fg8)
+
+⟦── ⟧(fg8)⟦mate⟧(b)⟦ approved⟧(b fg2)⟦ · ⟧(fg8)⟦1 day ago⟧(fg8 @https://github.com/cameronpyne-smith/specto/pull/2#pullrequestreview-1)⟦ ───────────────────────────────────────────⟧(fg8)
+
+⟦── ⟧(fg8)⟦warden⟧(b)⟦ requested changes⟧(b fg1)⟦ · ⟧(fg8)⟦1 day ago⟧(fg8 @https://github.com/cameronpyne-smith/specto/pull/2#pullrequestreview-2)⟦ ────────────────────────────────⟧(fg8)
+
+A first pass. The colour idea is good; a few questions on the details,
+and ⟦one suggestion⟧(b).
+
+  ⟦internal/demo/testdata/sample/lamp.go:25⟧(fg3 @https://github.com/cameronpyne-smith/specto/pull/2#discussion)⟦ outdated⟧(fg3)
+  ⟦20 23 ⟧(fg8)      l.Lit = true
+  ⟦21    ⟧(fg8)⟦- ⟧(fg1)⟦    l.Brightness = 100⟧(fg1)
+  ⟦   24 ⟧(fg8)⟦+ ⟧(fg2)⟦    l.Brightness = maxBrightness⟧(fg2)
+  ⟦   25 ⟧(fg8)⟦+ ⟧(fg2)⟦    l.Colour = "white"⟧(fg2)
+  ⟦┃ ⟧(fg8)⟦warden⟧(b)⟦ · ⟧(fg8)⟦1 day ago⟧(fg8 @https://github.com/cameronpyne-smith/specto/pull/2#discussion)
+  ⟦┃ ⟧(fg8)Should the colour be passed in rather than fixed?
+  ⟦┃⟧(fg8)
+  ⟦┃ ⟧(fg8)⟦╭─ suggestion ─────────────────────────────────────────────────────╮⟧(fg8)
+  ⟦┃ ⟧(fg8)⟦│ ⟧(fg8)⟦-   l.Colour = "white"⟧(fg1)⟦                                           │⟧(fg8)
+  ⟦┃ ⟧(fg8)⟦│ ⟧(fg8)⟦+   l.Colour = colour⟧(fg2)⟦                                            │⟧(fg8)
+  ⟦┃ ⟧(fg8)⟦╰──────────────────────────────────────────────────────────────────╯⟧(fg8)
+
+  ⟦internal/demo/testdata/sample/lamp.go:45-48⟧(fg3 @https://github.com/cameronpyne-smith/specto/pull/2#discussion)
+  ⟦   45 ⟧(fg8)⟦+ ⟧(fg2)⟦        level := l.Brightness⟧(fg2)
+  ⟦   46 ⟧(fg8)⟦+ ⟧(fg2)⟦        if i%2 == 1 {⟧(fg2)
+  ⟦   47 ⟧(fg8)⟦+ ⟧(fg2)⟦            level = l.Brightness / 3⟧(fg2)
+  ⟦44 48 ⟧(fg8)          }
+  ⟦┃ ⟧(fg8)⟦warden⟧(b)⟦ · ⟧(fg8)⟦1 day ago⟧(fg8 @https://github.com/cameronpyne-smith/specto/pull/2#discussion)
+  ⟦┃ ⟧(fg8)Why a third here when it used to be a half? A flicker this deep
+  ⟦┃ ⟧(fg8)might read as the lamp going out.
+  ⟦┃ ⟧(fg8)⟦keeper⟧(b)⟦ · ⟧(fg8)⟦1 day ago⟧(fg8 @https://github.com/cameronpyne-smith/specto/pull/2#discussion)
+  ⟦┃ ⟧(fg8)A half was hard to tell apart from a dimmed lamp in fog. I can make
+  ⟦┃ ⟧(fg8)the depth a parameter.
+  ⟦┃ ⟧(fg8)⟦warden⟧(b)⟦ · ⟧(fg8)⟦1 day ago⟧(fg8 @https://github.com/cameronpyne-smith/specto/pull/2#discussion)
+  ⟦┃ ⟧(fg8)A parameter sounds right. Leaving this open until that lands.
+
+⟦▸ ⟧(fg8)⟦✓ resolved⟧(fg2)⟦ · ⟧(fg8)⟦internal/demo/testdata/sample/lamp.go:14⟧(fg3 @https://github.com/cameronpyne-smith/specto/pull/2#discussion)⟦ · warden, keeper⟧(fg8)
+  ⟦· 1 reply⟧(fg8)
+
+⟦── ⟧(fg8)⟦keeper⟧(b)⟦ · ⟧(fg8)⟦20 hours ago⟧(fg8 @https://github.com/cameronpyne-smith/specto/pull/2#issuecomment-2)⟦ ───────────────────────────────────────────────⟧(fg8)
+
+A general comment on the conversation, outside any review. The
+lighthouse from the test ticket:
+
+⟦[image: A lighthouse]⟧(i fg8 @https://github.com/cameronpyne-smith/specto/raw/main/internal/demo/lighthouse.png)
+
+⟦● 2 commits pushed · 5 hours ago⟧(fg8)
+  ⟦d2411cb⟧(fg3 @https://github.com/cameronpyne-smith/specto/commit/d2411cb) Pass the lamp colour in⟦ · keeper⟧(fg8)
+  ⟦d7bc82e⟧(fg3 @https://github.com/cameronpyne-smith/specto/commit/d7bc82e) Say shift, not watch, in the greeting⟦ · keeper⟧(fg8)
+⟦● ⟧(fg8)⟦keeper⟧(b)⟦ force-pushed 5a676b4 → d7bc82e⟧(fg3)⟦ · 5 hours ago⟧(fg8)
+⟦● ⟧(fg8)⟦mate⟧(b)⟦ mentioned this in ⟧(fg8)⟦cameronpyne-smith/tickets#31⟧(u fg4 @https://github.com/cameronpyne-smith/tickets/issues/31) Wiring audit
+  ⟦(closed)⟧(fg5)⟦ · 4 hours ago⟧(fg8)
+⟦● ⟧(fg8)⟦keeper⟧(b)⟦ requested a review from pilot · 3 hours ago⟧(fg8)
+--- images
+0: line 75 col 0 size 0x0 alt "A lighthouse" url https://github.com/cameronpyne-smith/specto/raw/main/internal/demo/lighthouse.png link https://github.com/cameronpyne-smith/specto/raw/main/internal/demo/lighthouse.png
+--- comments at lines [33 35 40 53 70]

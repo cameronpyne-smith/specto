@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cameronpyne-smith/specto/internal/demo"
 	"github.com/cameronpyne-smith/specto/internal/term"
 	"github.com/cameronpyne-smith/specto/internal/ticket"
 )
@@ -244,5 +245,63 @@ func TestFoldingKeepsTheDetailsInPlace(t *testing.T) {
 	keys(m, "o")
 	if row("▸ Second") != 3 || row("Inside") != -1 {
 		t.Errorf("after folding again:\n%s", strings.Join(screen(m), "\n"))
+	}
+}
+
+func TestEventsShowOnPullRequestsAndHideOnTickets(t *testing.T) {
+	open := func(found ticket.Ticket) *model {
+		m := newModel("demo", func() time.Time { return time.Time{} }, modeOff)
+		m.resize(150, 400)
+		m.setTicket(found)
+		return m
+	}
+	shows := func(m *model, text string) bool {
+		return strings.Contains(strings.Join(screen(m), "\n"), text)
+	}
+
+	pr := open(demo.PullRequest(time.Time{}))
+	if !shows(pr, "force-pushed") || !shows(pr, "t events") {
+		t.Fatalf("a pull request opens without its events:\n%s", strings.Join(screen(pr), "\n"))
+	}
+	keys(pr, "t")
+	if shows(pr, "force-pushed") || !shows(pr, "warden requested changes") {
+		t.Errorf("after t:\n%s", strings.Join(screen(pr), "\n"))
+	}
+	pr.setTicket(demo.PullRequest(time.Time{}))
+	if shows(pr, "force-pushed") {
+		t.Error("reloading brought the events back")
+	}
+
+	closed := sample(1)
+	closed.Timeline = append(closed.Timeline, ticket.Entry{Event: &ticket.Event{Kind: ticket.EventClosed, Actor: "ann"}})
+	issue := open(closed)
+	if shows(issue, "closed this") || !shows(issue, "t events") {
+		t.Fatalf("a ticket opens showing its events:\n%s", strings.Join(screen(issue), "\n"))
+	}
+	keys(issue, "t")
+	if !shows(issue, "ann closed this") {
+		t.Errorf("after t:\n%s", strings.Join(screen(issue), "\n"))
+	}
+
+	plain := open(sample(1))
+	if shows(plain, "t events") {
+		t.Error("a ticket without events offers to show them")
+	}
+}
+
+func TestCommentJumpsStopAtReviewsAndOpenThreads(t *testing.T) {
+	m := newModel("demo", func() time.Time { return time.Time{} }, modeOff)
+	m.resize(100, 12)
+	m.setTicket(demo.PullRequest(time.Time{}))
+	var seen []string
+	for range 5 {
+		keys(m, "]")
+		seen = append(seen, strings.TrimSpace(strings.Trim(screen(m)[0], "─ ")))
+	}
+	want := []string{"mate approved", "warden requested changes", "lamp.go:25 outdated", "lamp.go:45-48", "keeper ·"}
+	for i, text := range want {
+		if !strings.Contains(seen[i], text) {
+			t.Errorf("stop %d is %q, want it to contain %q", i, seen[i], text)
+		}
 	}
 }

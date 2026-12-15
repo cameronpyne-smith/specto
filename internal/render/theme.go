@@ -9,6 +9,9 @@ var (
 	colourMerged  = ANSI(5)
 	colourClosed  = ANSI(1)
 	colourNeutral = ANSI(8)
+	colourAdded   = ANSI(2)
+	colourRemoved = ANSI(1)
+	colourWarning = ANSI(3)
 )
 
 var tokenColours = map[token]Color{

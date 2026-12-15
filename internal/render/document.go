@@ -57,6 +57,8 @@ type Line struct {
 
 	placeholders []int
 	fold         int
+	stop         bool
+	event        bool
 }
 
 type Image struct {
@@ -88,6 +90,7 @@ type Document struct {
 	Images   []Image
 	Comments []int
 	Folds    []Fold
+	Events   int
 }
 
 func (l Line) Width() int {

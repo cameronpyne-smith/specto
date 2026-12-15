@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cameronpyne-smith/specto/internal/demo"
 	"github.com/cameronpyne-smith/specto/internal/ticket"
 )
 
@@ -593,5 +594,124 @@ func TestStringWidth(t *testing.T) {
 		if got := StringWidth(text); got != want {
 			t.Errorf("StringWidth(%q) = %d, want %d", text, got, want)
 		}
+	}
+}
+
+func TestPullRequestSnapshot(t *testing.T) {
+	now := time.Date(2026, 3, 8, 9, 15, 0, 0, time.UTC)
+	doc := Ticket(demo.PullRequest(now), Options{Width: 72, Now: now, Events: true})
+	snapshot(t, "pull-request.72.golden", dumpDocument(doc))
+}
+
+func TestPullRequestConversation(t *testing.T) {
+	now := time.Date(2026, 3, 8, 9, 15, 0, 0, time.UTC)
+	pr := demo.PullRequest(now)
+	render := func(opts Options) (Document, string) {
+		opts.Width, opts.Now = 90, now
+		doc := Ticket(pr, opts)
+		return doc, plain(doc.Lines)
+	}
+
+	doc, text := render(Options{Events: true})
+	for _, want := range []string{
+		"rendering-test-pr → main · +2407 −17 · 6 files",
+		"Reviews ✓ mate · ✗ warden · ● pilot requested",
+		"Merge Changes requested · Merging is blocked · 2 unresolved threads",
+		"Closes #1 Rendering test ticket (kitchen sink) (open)",
+		"Checks  ✗ 1 failed  ● 1 running  ◌ 1 queued  ✓ 2 passed  – 1 skipped",
+		"✗ lint  CI · failed in 4s",
+		"▸ 2 passed, 1 skipped",
+		"▸ coverage-bot commented · 1 day ago · bot",
+		"── mate approved · 1 day ago ─",
+		"── warden requested changes · 1 day ago ─",
+		"lamp.go:25 outdated",
+		"     25 +     l.Colour = \"white\"",
+		"│ +   l.Colour = colour",
+		"lamp.go:45-48",
+		"  ┃ keeper · 1 day ago",
+		"▸ ✓ resolved · internal/demo/testdata/sample/lamp.go:14 · warden, keeper · 1 reply",
+		"● 2 commits pushed · 5 hours ago",
+		"  d7bc82e Say shift, not watch, in the greeting · keeper",
+		"● keeper force-pushed 5a676b4 → d7bc82e · 5 hours ago",
+		"● mate mentioned this in cameronpyne-smith/tickets#31 Wiring audit (closed) · 4 hours ago",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("conversation lacks %q", want)
+		}
+	}
+	for _, hidden := range []string{"✓ build", "Coverage is", "Nothing matches on the text"} {
+		if strings.Contains(text, hidden) {
+			t.Errorf("folded content %q is showing", hidden)
+		}
+	}
+	if doc.Events != 6 || len(doc.Folds) != 3 {
+		t.Errorf("%d events and %d folds, want 6 and 3", doc.Events, len(doc.Folds))
+	}
+	var stops []string
+	for _, line := range doc.Comments {
+		stops = append(stops, strings.TrimSpace(strings.Trim(doc.Lines[line].Text(), "─ ")))
+	}
+	wantStops := "mate approved · 1 day ago | warden requested changes · 1 day ago | internal/demo/testdata/sample/lamp.go:25 outdated | internal/demo/testdata/sample/lamp.go:45-48 | keeper · 20 hours ago"
+	if got := strings.Join(stops, " | "); got != wantStops {
+		t.Errorf("comment stops\n got %s\nwant %s", got, wantStops)
+	}
+	for i, line := range doc.Lines {
+		if line.Width() > 90 {
+			t.Errorf("line %d is %d wide: %q", i, line.Width(), line.Text())
+		}
+	}
+
+	quiet, text := render(Options{})
+	if strings.Contains(text, "commits pushed") || strings.Contains(text, "force-pushed") || quiet.Events != 6 {
+		t.Errorf("events show without being asked for (%d counted):\n%s", quiet.Events, text)
+	}
+	if !strings.Contains(text, "── warden requested changes") {
+		t.Error("reviews are hidden along with events")
+	}
+
+	_, text = render(Options{Events: true, Expand: true})
+	for _, want := range []string{"✓ build  CI · passed in 2m 30s", "Coverage is 82%", "Nothing matches on the text"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("expanded conversation lacks %q", want)
+		}
+	}
+}
+
+func TestChangedWordsAreMarked(t *testing.T) {
+	hunks := parseHunks("@@ -1,3 +1,3 @@ func f() {\n same\n-\tl.Brightness = 100\n+\tl.Brightness = maxBrightness\n-gone entirely\n+something else\n\\ No newline at end of file")
+	if len(hunks) != 1 || len(hunks[0].lines) != 6 {
+		t.Fatalf("hunks %+v", hunks)
+	}
+	marked := func(line diffLine) string {
+		var b strings.Builder
+		for i, r := range []rune(line.text) {
+			if i < len(line.changed) && line.changed[i] {
+				b.WriteRune(r)
+			}
+		}
+		return b.String()
+	}
+	lines := hunks[0].lines
+	if lines[0].old != 1 || lines[0].new != 1 || lines[1].old != 2 || lines[2].new != 2 || lines[4].new != 3 {
+		t.Errorf("line numbers %+v", lines)
+	}
+	if marked(lines[1]) != "100" || marked(lines[2]) != "maxBrightness" {
+		t.Errorf("marked %q and %q", marked(lines[1]), marked(lines[2]))
+	}
+	if lines[3].changed != nil || lines[4].changed != nil {
+		t.Errorf("lines with nothing in common are marked: %v %v", lines[3].changed, lines[4].changed)
+	}
+	if lines[5].kind != diffNote || lines[5].text != "No newline at end of file" {
+		t.Errorf("note line %+v", lines[5])
+	}
+	rendered := diffLines(lines, 40, 1)
+	var reversed string
+	for _, span := range rendered[2].Spans {
+		if span.Style.Reverse {
+			reversed += span.Text
+		}
+	}
+	if reversed != "maxBrightness" || rendered[2].Text() != "  2 +     l.Brightness = maxBrightness" {
+		t.Errorf("rendered %q with %q reversed", rendered[2].Text(), reversed)
 	}
 }

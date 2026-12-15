@@ -40,7 +40,8 @@ specto pr shows the pull request of the branch checked out in this folder;
 specto pr 45 shows pull request 45 of this folder's repository.
 
 options:
-  --demo      show a built-in sample ticket, without using the network
+  --demo      show a built-in sample ticket, without using the network;
+              --demo pr shows a sample pull request
   --help      show this help
   --version   show the version
 `
@@ -125,7 +126,7 @@ func run(ctx context.Context, args []string, env environment) int {
 	var parsed ticket.Ref
 	pullRequest := !*showDemo && flags.NArg() > 0 && flags.Arg(0) == "pr"
 	switch {
-	case *showDemo && flags.NArg() == 0:
+	case *showDemo && (flags.NArg() == 0 || (flags.NArg() == 1 && flags.Arg(0) == "pr")):
 	case pullRequest && flags.NArg() == 1:
 	case pullRequest && flags.NArg() == 2:
 		number, err := ticket.Parse(flags.Arg(1))
@@ -153,7 +154,12 @@ func run(ctx context.Context, args []string, env environment) int {
 	opts := view.Options{Images: cfg.Images}
 	if *showDemo {
 		opts.Label = "demo"
-		opts.Fetch = func(context.Context) (ticket.Ticket, error) { return demo.Ticket(time.Now()), nil }
+		opts.Fetch = func(context.Context) (ticket.Ticket, error) {
+			if flags.NArg() == 1 {
+				return demo.PullRequest(time.Now()), nil
+			}
+			return demo.Ticket(time.Now()), nil
+		}
 		opts.LoadImage = demo.LoadImage
 	} else {
 		ref, branch, err := resolve(parsed, pullRequest, cfg)
@@ -214,7 +220,7 @@ func printPlain(ctx context.Context, stdout io.Writer, opts view.Options) error 
 	if err != nil {
 		return err
 	}
-	doc := render.Ticket(found, render.Options{Width: plainWidth, Now: time.Now(), Expand: true})
+	doc := render.Ticket(found, render.Options{Width: plainWidth, Now: time.Now(), Expand: true, Events: found.Kind == ticket.PullRequest})
 	for _, line := range doc.Lines {
 		if _, err := fmt.Fprintln(stdout, line.Text()); err != nil {
 			return err

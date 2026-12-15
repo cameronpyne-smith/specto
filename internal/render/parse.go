@@ -354,7 +354,44 @@ func (p *parser) element(n *html.Node, c *container, ctx context) {
 	}
 }
 
+func (p *parser) suggestion(n *html.Node) codeBlock {
+	block := codeBlock{lang: "suggestion"}
+	var visit func(*html.Node)
+	visit = func(n *html.Node) {
+		if n.Type != html.ElementNode {
+			return
+		}
+		marker, kind := "", tokenNone
+		switch {
+		case hasClass(n, "blob-code-deletion"):
+			marker, kind = "- ", tokenDeleted
+		case hasClass(n, "blob-code-addition"):
+			marker, kind = "+ ", tokenInserted
+		case hasClass(n, "blob-code"), hasClass(n, "blob-code-inner"):
+			marker = "  "
+		}
+		if marker == "" {
+			for child := n.FirstChild; child != nil; child = child.NextSibling {
+				visit(child)
+			}
+			return
+		}
+		text := strings.TrimRight(sanitise(textContent(n)), "\n")
+		for _, line := range strings.Split(text, "\n") {
+			block.lines = append(block.lines, []inline{{text: marker + line, token: kind}})
+		}
+	}
+	visit(n)
+	return block
+}
+
 func (p *parser) division(n *html.Node, c *container, ctx context) {
+	if hasClass(n, "js-suggested-changes-blob") {
+		if block := p.suggestion(n); len(block.lines) > 0 {
+			c.add(block)
+			return
+		}
+	}
 	if kind, ok := classWithPrefix(n, "markdown-alert-"); ok && hasClass(n, "markdown-alert") {
 		q := quote{alert: kind, title: strings.ToUpper(kind[:1]) + kind[1:]}
 		var inner container

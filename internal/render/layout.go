@@ -91,6 +91,29 @@ func (l *layouter) block(b block, width int) []Line {
 	return nil
 }
 
+func (l *layouter) folded(summary []cell, open bool, width int, body func() []Line) []Line {
+	l.folds++
+	id := l.folds
+	open = open || l.expand
+	marker := "▸ "
+	if open {
+		marker = "▾ "
+	}
+	var lines []Line
+	for _, wrapped := range wrap(summary, max(width-2, minWidth)) {
+		lines = append(lines, toLine(wrapped))
+	}
+	lines = prefixed(lines, []Span{{Text: marker, Style: Style{Fg: colourMuted}}}, []Span{{Text: "  "}})
+	lines[0].fold = id
+	images := len(l.images)
+	inner := body()
+	if !open {
+		l.images = l.images[:images]
+		return lines
+	}
+	return append(lines, inner...)
+}
+
 func countDetails(blocks []block) int {
 	total := 0
 	for _, b := range blocks {

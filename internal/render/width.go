@@ -38,7 +38,7 @@ func clusters(s string) []cluster {
 	joined := false
 	for _, r := range s {
 		w := RuneWidth(r)
-		attach := len(result) > 0 && (w == 0 || joined || isSkinTone(r))
+		attach := len(result) > 0 && r != '\t' && r != '\n' && (w == 0 || joined || isSkinTone(r))
 		joined = r == zeroWidthJoiner
 		if attach {
 			result[len(result)-1].text += string(r)

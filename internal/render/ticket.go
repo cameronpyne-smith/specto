@@ -15,6 +15,7 @@ type Options struct {
 	Now        time.Time
 	ImageCells func(ImageRequest) (cols, rows int, ok bool)
 	Expand     bool
+	Events     bool
 }
 
 func Ticket(t ticket.Ticket, opts Options) Document {
@@ -25,23 +26,24 @@ func Ticket(t ticket.Ticket, opts Options) Document {
 
 	var doc Document
 	doc.Lines = append(doc.Lines, header(t, width, opts.Now)...)
+	if checks := l.checks(t, width); len(checks) > 0 {
+		doc.Lines = append(doc.Lines, Line{})
+		doc.Lines = append(doc.Lines, checks...)
+	}
 	doc.Lines = append(doc.Lines, ruleLine, Line{})
 	doc.Lines = append(doc.Lines, l.body(t.BodyHTML, t.URL, width)...)
 
-	for _, comment := range t.Comments() {
-		doc.Lines = append(doc.Lines, Line{})
-		doc.Comments = append(doc.Comments, len(doc.Lines))
-		doc.Lines = append(doc.Lines, commentHeader(comment, width, opts.Now), Line{})
-		body := l.body(comment.BodyHTML, t.URL, width)
-		if comment.Hidden {
-			for i := range body {
-				for j := range body[i].Spans {
-					body[i].Spans[j].Style.Dim = true
-				}
+	c := conversation{l: l, base: t.URL, width: width, now: opts.Now}
+	for _, entry := range t.Timeline {
+		if entry.Comment == nil && entry.Review == nil {
+			doc.Events++
+			if !opts.Events {
+				continue
 			}
 		}
-		doc.Lines = append(doc.Lines, body...)
+		c.entry(entry)
 	}
+	doc.Lines = append(doc.Lines, c.lines...)
 
 	doc.Images = l.images
 	for i, line := range doc.Lines {
@@ -51,6 +53,9 @@ func Ticket(t ticket.Ticket, opts Options) Document {
 		}
 		if line.fold > 0 {
 			doc.Folds = append(doc.Folds, Fold{ID: line.fold, Line: i})
+		}
+		if line.stop {
+			doc.Comments = append(doc.Comments, i)
 		}
 		for _, index := range line.placeholders {
 			doc.Images[index].Line = i
@@ -123,29 +128,8 @@ func header(t ticket.Ticket, width int, now time.Time) []Line {
 		cells := textCells("Milestone ", muted, "")
 		add(append(cells, textCells(sanitiseLine(t.Milestone), Style{}, "")...))
 	}
+	headerDetails(t, add)
 	return lines
-}
-
-func commentHeader(c ticket.Comment, width int, now time.Time) Line {
-	muted := Style{Fg: colourMuted}
-	cells := textCells("── ", muted, "")
-	cells = append(cells, textCells(sanitiseLine(c.Author), Style{Bold: true}, "")...)
-	cells = append(cells, textCells(" · ", muted, "")...)
-	cells = append(cells, textCells(age(c.CreatedAt, now), muted, c.URL)...)
-	if c.Hidden {
-		note := " · hidden"
-		if c.HiddenReason != "" {
-			note += " as " + strings.ToLower(strings.ReplaceAll(sanitiseLine(c.HiddenReason), "_", " "))
-		}
-		cells = append(cells, textCells(note, muted, "")...)
-	}
-	cells = append(cells, textCells(" ", muted, "")...)
-	if used := cellsWidth(cells); used < width {
-		cells = append(cells, textCells(strings.Repeat("─", width-used), muted, "")...)
-	} else {
-		cells = chunk(cells, width, width)[0]
-	}
-	return toLine(cells)
 }
 
 func sanitiseLine(s string) string {

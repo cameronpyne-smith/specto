@@ -213,3 +213,14 @@ func TestPullRequestCommandFailures(t *testing.T) {
 		}
 	}
 }
+
+func TestDemoPullRequest(t *testing.T) {
+	isolate(t)
+	got := specto(t, "--demo", "pr")
+	if got.code != 0 || !strings.Contains(got.stdout, "Open pull request · cameronpyne-smith/specto#2") || !strings.Contains(got.stdout, "force-pushed") {
+		t.Errorf("got %+v", got)
+	}
+	if got := specto(t, "--demo", "other"); got.code != 2 {
+		t.Errorf("--demo other: %+v", got)
+	}
+}
