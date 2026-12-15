@@ -14,11 +14,12 @@ type Options struct {
 	Width      int
 	Now        time.Time
 	ImageCells func(ImageRequest) (cols, rows int, ok bool)
+	Expand     bool
 }
 
 func Ticket(t ticket.Ticket, opts Options) Document {
 	width := min(max(opts.Width, minWidth), MaxWidth)
-	l := &layouter{imageCells: opts.ImageCells}
+	l := &layouter{imageCells: opts.ImageCells, expand: opts.Expand}
 	muted := Style{Fg: colourMuted}
 	ruleLine := Line{Spans: []Span{{Text: strings.Repeat("─", width), Style: muted}}}
 
@@ -47,6 +48,9 @@ func Ticket(t ticket.Ticket, opts Options) Document {
 		if line.Image != nil && line.Image.Row == 0 {
 			doc.Images[line.Image.Image].Line = i
 			doc.Images[line.Image.Image].Col = line.Width()
+		}
+		if line.fold > 0 {
+			doc.Folds = append(doc.Folds, Fold{ID: line.fold, Line: i})
 		}
 		for _, index := range line.placeholders {
 			doc.Images[index].Line = i

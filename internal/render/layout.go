@@ -14,6 +14,8 @@ type layouter struct {
 	imageCells func(ImageRequest) (cols, rows int, ok bool)
 	images     []Image
 	depth      int
+	expand     bool
+	folds      int
 }
 
 func (l *layouter) register(ref *imageRef, cols, rows int) int {
@@ -68,8 +70,18 @@ func (l *layouter) block(b block, width int) []Line {
 	case rule:
 		return []Line{{Spans: []Span{{Text: strings.Repeat("─", width), Style: muted}}}}
 	case details:
+		l.folds++
+		marker := "▸ "
+		if l.expand || b.open {
+			marker = "▾ "
+		}
 		summary := l.paragraph(b.summary, width-2, Style{Bold: true}, alignLeft, false)
-		lines := prefixed(summary, []Span{{Text: "▾ ", Style: muted}}, []Span{{Text: "  "}})
+		lines := prefixed(summary, []Span{{Text: marker, Style: muted}}, []Span{{Text: "  "}})
+		lines[0].fold = l.folds
+		if !l.expand && !b.open {
+			l.folds += countDetails(b.blocks)
+			return lines
+		}
 		inner := l.blocks(b.blocks, width-2, true)
 		return append(lines, prefixed(inner, []Span{{Text: "  "}}, []Span{{Text: "  "}})...)
 	case indented:
@@ -77,6 +89,25 @@ func (l *layouter) block(b block, width int) []Line {
 		return prefixed(inner, []Span{{Text: "    "}}, []Span{{Text: "    "}})
 	}
 	return nil
+}
+
+func countDetails(blocks []block) int {
+	total := 0
+	for _, b := range blocks {
+		switch b := b.(type) {
+		case details:
+			total += 1 + countDetails(b.blocks)
+		case quote:
+			total += countDetails(b.blocks)
+		case indented:
+			total += countDetails(b.blocks)
+		case list:
+			for _, item := range b.items {
+				total += countDetails(item.blocks)
+			}
+		}
+	}
+	return total
 }
 
 func (l *layouter) cells(inlines []inline, base Style) []cell {
@@ -212,25 +243,26 @@ func codeCells(line []inline) []cell {
 func (l *layouter) code(b codeBlock, width int) []Line {
 	border := Style{Fg: colourMuted}
 	top := "╭"
-	if b.lang != "" && StringWidth(b.lang)+5 <= width {
+	if b.lang != "" && StringWidth(b.lang)+6 <= width {
 		top = "╭─ " + b.lang + " "
 	}
-	lines := []Line{{Spans: []Span{{Text: top + strings.Repeat("─", width-StringWidth(top)), Style: border}}}}
+	lines := []Line{{Spans: []Span{{Text: top + strings.Repeat("─", width-StringWidth(top)-1) + "╮", Style: border}}}}
 	for _, source := range b.lines {
 		cells := codeCells(source)
 		if len(cells) == 0 {
-			lines = append(lines, Line{Spans: []Span{{Text: "│", Style: border}}})
+			lines = append(lines, Line{Spans: []Span{{Text: "│" + spaces(width-2) + "│", Style: border}}})
 			continue
 		}
-		for i, part := range chunk(cells, width-2, width-4) {
+		for i, part := range chunk(cells, width-4, width-6) {
 			line := toLine(part)
-			gutter := []Span{{Text: "│ ", Style: border}}
+			gutter, room := "│ ", width-4
 			if i > 0 {
-				gutter = []Span{{Text: "│ ↪ ", Style: border}}
+				gutter, room = "│ ↪ ", width-6
 			}
-			line.Spans = append(gutter, line.Spans...)
+			line.Spans = append([]Span{{Text: gutter, Style: border}}, line.Spans...)
+			line.Spans = append(line.Spans, Span{Text: spaces(room-cellsWidth(part)) + " │", Style: border})
 			lines = append(lines, line)
 		}
 	}
-	return append(lines, Line{Spans: []Span{{Text: "╰" + strings.Repeat("─", width-1), Style: border}}})
+	return append(lines, Line{Spans: []Span{{Text: "╰" + strings.Repeat("─", width-2) + "╯", Style: border}}})
 }

@@ -515,7 +515,8 @@ func (p *parser) details(n *html.Node, c *container, ctx context) {
 		p.video(video, c, name)
 		return
 	}
-	d := details{}
+	_, open := attribute(n, "open")
+	d := details{open: open}
 	if summary != nil {
 		d.summary = p.inlines(summary, ctx)
 	}

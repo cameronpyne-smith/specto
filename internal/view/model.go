@@ -31,6 +31,7 @@ type model struct {
 	top     int
 	message string
 	chord   bool
+	expand  bool
 
 	mode       imageMode
 	cellWidth  int
@@ -90,7 +91,7 @@ func (m *model) layout() {
 	}
 	before := m.doc.Images
 	m.placed = map[placeKey]picture.Placement{}
-	m.doc = render.Ticket(*m.ticket, render.Options{Width: m.width(), Now: m.now(), ImageCells: m.imageCells})
+	m.doc = render.Ticket(*m.ticket, render.Options{Width: m.width(), Now: m.now(), ImageCells: m.imageCells, Expand: m.expand})
 	if len(before) == len(m.doc.Images) {
 		shift := 0
 		for i, old := range before {
@@ -125,6 +126,29 @@ func (m *model) resize(cols, rows int) {
 func (m *model) setTicket(t ticket.Ticket) {
 	m.ticket = &t
 	m.layout()
+}
+
+func (m *model) toggleFolds() {
+	if len(m.doc.Folds) == 0 {
+		return
+	}
+	anchor := m.doc.Folds[len(m.doc.Folds)-1]
+	for _, fold := range m.doc.Folds {
+		if fold.Line >= m.top {
+			anchor = fold
+			break
+		}
+	}
+	m.expand = !m.expand
+	m.selected = -1
+	m.doc.Images = nil
+	m.layout()
+	for _, fold := range m.doc.Folds {
+		if fold.ID == anchor.ID {
+			m.scrollTo(m.top + fold.Line - anchor.Line)
+			break
+		}
+	}
 }
 
 func (m *model) comment(direction int) {
@@ -225,6 +249,8 @@ func (m *model) handle(event term.Event) action {
 			m.selectImage(1)
 		case 'N':
 			m.selectImage(-1)
+		case 'o':
+			m.toggleFolds()
 		case 'r':
 			return actionReload
 		}
@@ -250,13 +276,16 @@ func (m *model) hints() []string {
 	if m.full != nil {
 		return []string{"Esc back"}
 	}
+	long, short := "j/k scroll · ]/[ comment", ""
 	if len(m.doc.Images) > 0 {
-		return []string{
-			"j/k scroll · ]/[ comment · n/N image · Enter open · r reload · q quit",
-			"n/N image · Enter open · q quit",
-		}
+		long += " · n/N image · Enter open"
+		short = "n/N image · Enter open · "
 	}
-	return []string{"j/k scroll · ]/[ comment · r reload · q quit", "q quit"}
+	if len(m.doc.Folds) > 0 {
+		long += " · o fold"
+		short += "o fold · "
+	}
+	return []string{long + " · r reload · q quit", short + "q quit"}
 }
 
 func (m *model) status() []render.Span {

@@ -157,7 +157,7 @@ func printPlain(ctx context.Context, stdout io.Writer, opts view.Options) error 
 	if err != nil {
 		return err
 	}
-	doc := render.Ticket(found, render.Options{Width: plainWidth, Now: time.Now()})
+	doc := render.Ticket(found, render.Options{Width: plainWidth, Now: time.Now(), Expand: true})
 	for _, line := range doc.Lines {
 		if _, err := fmt.Fprintln(stdout, line.Text()); err != nil {
 			return err

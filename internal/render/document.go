@@ -56,6 +56,7 @@ type Line struct {
 	Image *ImageRow
 
 	placeholders []int
+	fold         int
 }
 
 type Image struct {
@@ -77,10 +78,16 @@ type ImageRequest struct {
 	MaxCols int
 }
 
+type Fold struct {
+	ID   int
+	Line int
+}
+
 type Document struct {
 	Lines    []Line
 	Images   []Image
 	Comments []int
+	Folds    []Fold
 }
 
 func (l Line) Width() int {

@@ -209,3 +209,40 @@ func TestResizeKeepsPlaceAndFits(t *testing.T) {
 		}
 	}
 }
+
+func TestFoldingKeepsTheDetailsInPlace(t *testing.T) {
+	found := sample(0)
+	found.BodyHTML = `<details><summary>First</summary>` + strings.Repeat("<p>Long</p>", 30) + `</details>` +
+		strings.Repeat("<p>Between</p>", 30) +
+		`<details><summary>Second</summary><p>Inside</p></details>` + strings.Repeat("<p>After</p>", 30)
+	m := newModel("cam/specto#7", func() time.Time { return time.Time{} }, modeOff)
+	m.resize(80, 12)
+	m.setTicket(found)
+
+	row := func(text string) int {
+		for i, line := range screen(m) {
+			if strings.Contains(line, text) {
+				return i
+			}
+		}
+		return -1
+	}
+	for row("▸ Second") != 3 {
+		if m.top == m.maxTop() {
+			t.Fatalf("never reached the second details:\n%s", strings.Join(screen(m), "\n"))
+		}
+		keys(m, "j")
+	}
+	if !strings.Contains(screen(m)[m.rows-1], "o fold") {
+		t.Errorf("status line has no fold hint: %q", screen(m)[m.rows-1])
+	}
+
+	keys(m, "o")
+	if row("▾ Second") != 3 || row("Inside") != 4 {
+		t.Errorf("after unfolding:\n%s", strings.Join(screen(m), "\n"))
+	}
+	keys(m, "o")
+	if row("▸ Second") != 3 || row("Inside") != -1 {
+		t.Errorf("after folding again:\n%s", strings.Join(screen(m), "\n"))
+	}
+}

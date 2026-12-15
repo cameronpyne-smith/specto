@@ -111,6 +111,7 @@ type table struct {
 type rule struct{}
 
 type details struct {
+	open    bool
 	summary []inline
 	blocks  []block
 }

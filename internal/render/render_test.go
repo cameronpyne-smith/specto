@@ -133,7 +133,7 @@ func snapshot(t *testing.T, name, got string) {
 }
 
 func body(source string, width int) []Line {
-	l := &layouter{}
+	l := &layouter{expand: true}
 	return l.body(source, base, width)
 }
 
@@ -248,6 +248,35 @@ func TestNoLineEndsWithASpace(t *testing.T) {
 	}
 }
 
+func TestDetailsFoldUntilExpanded(t *testing.T) {
+	source := `<p>Before</p><details><summary>Logs</summary><p>Outer</p><details><summary>More</summary><p>Inner</p></details></details><details open=""><summary>Shown</summary><p>Visible</p></details>`
+	render := func(expand bool) Document {
+		return Ticket(ticket.Ticket{BodyHTML: source}, Options{Width: 40, Expand: expand})
+	}
+	at := func(doc Document, fold int) string {
+		return strings.TrimSpace(doc.Lines[doc.Folds[fold].Line].Text())
+	}
+
+	folded := render(false)
+	text := plain(folded.Lines)
+	for _, hidden := range []string{"Outer", "More", "Inner"} {
+		if strings.Contains(text, hidden) {
+			t.Errorf("folded details show %q:\n%s", hidden, text)
+		}
+	}
+	if len(folded.Folds) != 2 || at(folded, 0) != "▸ Logs" || at(folded, 1) != "▾ Shown" || !strings.Contains(text, "Visible") {
+		t.Fatalf("folded: folds %+v\n%s", folded.Folds, text)
+	}
+
+	open := render(true)
+	if len(open.Folds) != 3 || at(open, 0) != "▾ Logs" || at(open, 1) != "▾ More" || at(open, 2) != "▾ Shown" {
+		t.Fatalf("expanded: folds %+v\n%s", open.Folds, plain(open.Lines))
+	}
+	if folded.Folds[0].ID != open.Folds[0].ID || folded.Folds[1].ID != open.Folds[2].ID {
+		t.Errorf("fold identities differ: %+v and %+v", folded.Folds, open.Folds)
+	}
+}
+
 func TestNothingFromTheSourceIsDropped(t *testing.T) {
 	squash := func(s string) string { return strings.Join(strings.Fields(s), "") }
 	text := squash(bodyText(read(t, "kitchen-sink.html"), 100))
@@ -347,35 +376,37 @@ func TestCodeBlocks(t *testing.T) {
 
 }</pre></div>`
 	expect(t, source, 20, `
-╭─ go ──────────────
-│ func main() {
-│     x // hi
-│
-│ }
-╰───────────────────
+╭─ go ─────────────╮
+│ func main() {    │
+│     x // hi      │
+│                  │
+│ }                │
+╰──────────────────╯
 `)
 	lines := body(source, 20)
 	if lines[1].Spans[1].Text != "func" || lines[1].Spans[1].Style.Fg != ANSI(5) {
 		t.Errorf("keyword not coloured: %+v", lines[1].Spans)
 	}
 	expect(t, `<pre><code>abcdefghijklmnopqrstuvwxyz</code></pre>`, 12, `
-╭───────────
-│ abcdefghij
-│ ↪ klmnopqr
-│ ↪ stuvwxyz
-╰───────────
+╭──────────╮
+│ abcdefgh │
+│ ↪ ijklmn │
+│ ↪ opqrst │
+│ ↪ uvwxyz │
+╰──────────╯
 `)
 	expect(t, `<pre>one two three four five six</pre>`, 18, `
-╭─────────────────
-│ one two three
-│ ↪ four five six
-╰─────────────────
+╭────────────────╮
+│ one two three  │
+│ ↪ four five    │
+│ ↪ six          │
+╰────────────────╯
 `)
 	expect(t, `<pre><code class="language-sh">ls
 </code></pre>`, 12, `
-╭─ sh ──────
-│ ls
-╰───────────
+╭─ sh ─────╮
+│ ls       │
+╰──────────╯
 `)
 }
 
