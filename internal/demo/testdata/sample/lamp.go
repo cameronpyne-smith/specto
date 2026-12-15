@@ -16,13 +16,13 @@ const maxBrightness = 100
 
 var ErrNoOil = errors.New("the lamp has run out of oil")
 
-func (l *Lamp) Light(oil int, now time.Time) error {
+func (l *Lamp) Light(oil int, colour string, now time.Time) error {
 	if oil <= 0 {
 		return ErrNoOil
 	}
 	l.Lit = true
 	l.Brightness = maxBrightness
-	l.Colour = "white"
+	l.Colour = colour
 	l.LastLit = now
 	return nil
 }
