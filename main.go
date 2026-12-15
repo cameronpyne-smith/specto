@@ -8,11 +8,17 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"syscall"
+	"time"
 
 	"github.com/cameronpyne-smith/specto/internal/config"
+	"github.com/cameronpyne-smith/specto/internal/demo"
 	"github.com/cameronpyne-smith/specto/internal/github"
 	"github.com/cameronpyne-smith/specto/internal/gitrepo"
+	"github.com/cameronpyne-smith/specto/internal/render"
+	"github.com/cameronpyne-smith/specto/internal/term"
 	"github.com/cameronpyne-smith/specto/internal/ticket"
+	"github.com/cameronpyne-smith/specto/internal/view"
 )
 
 var version = "dev"
@@ -26,6 +32,7 @@ A ticket is one of:
   https://github.com/owner/repo/issues/123   issue or pull request address
 
 options:
+  --demo      show a built-in sample ticket, without using the network
   --help      show this help
   --version   show the version
 `
@@ -38,9 +45,24 @@ const (
 
 type fetcher func(context.Context, ticket.Ref) (ticket.Ticket, error)
 
+type viewer func(context.Context, view.Options) error
+
+type environment struct {
+	stdout io.Writer
+	stderr io.Writer
+	fetch  fetcher
+	view   viewer
+}
+
+const plainWidth = 80
+
 func main() {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	code := run(ctx, os.Args[1:], os.Stdout, os.Stderr, fetchFromGitHub)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	env := environment{stdout: os.Stdout, stderr: os.Stderr, fetch: fetchFromGitHub}
+	if term.IsTerminal(os.Stdout) {
+		env.view = viewOnTerminal
+	}
+	code := run(ctx, os.Args[1:], env)
 	stop()
 	os.Exit(code)
 }
@@ -53,10 +75,21 @@ func fetchFromGitHub(ctx context.Context, ref ticket.Ref) (ticket.Ticket, error)
 	return github.New(token).Fetch(ctx, ref)
 }
 
-func run(ctx context.Context, args []string, stdout, stderr io.Writer, fetch fetcher) int {
+func viewOnTerminal(ctx context.Context, opts view.Options) error {
+	tty, err := term.Open()
+	if err != nil {
+		return err
+	}
+	defer tty.Close()
+	return view.Run(ctx, tty, opts)
+}
+
+func run(ctx context.Context, args []string, env environment) int {
+	stdout, stderr := env.stdout, env.stderr
 	flags := flag.NewFlagSet("specto", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	showVersion := flags.Bool("version", false, "")
+	showDemo := flags.Bool("demo", false, "")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			fmt.Fprint(stdout, usage)
@@ -69,27 +102,53 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, fetch fet
 		fmt.Fprintf(stdout, "specto %s\n", version)
 		return exitOK
 	}
-	if flags.NArg() != 1 {
+
+	var opts view.Options
+	switch {
+	case *showDemo && flags.NArg() == 0:
+		opts.Label = "demo"
+		opts.Fetch = func(context.Context) (ticket.Ticket, error) { return demo.Ticket(time.Now()), nil }
+	case !*showDemo && flags.NArg() == 1:
+		parsed, err := ticket.Parse(flags.Arg(0))
+		if err != nil {
+			fmt.Fprintf(stderr, "specto: %v\n", err)
+			return exitUsage
+		}
+		ref, err := resolve(parsed)
+		if err != nil {
+			fmt.Fprintf(stderr, "specto: %v\n", err)
+			return exitFailure
+		}
+		opts.Label = ref.String()
+		opts.Fetch = func(ctx context.Context) (ticket.Ticket, error) { return env.fetch(ctx, ref) }
+	default:
 		fmt.Fprint(stderr, usage)
 		return exitUsage
 	}
-	parsed, err := ticket.Parse(flags.Arg(0))
-	if err != nil {
-		fmt.Fprintf(stderr, "specto: %v\n", err)
-		return exitUsage
+
+	show := env.view
+	if show == nil {
+		show = func(ctx context.Context, opts view.Options) error { return printPlain(ctx, stdout, opts) }
 	}
-	ref, err := resolve(parsed)
-	if err != nil {
-		fmt.Fprintf(stderr, "specto: %v\n", err)
-		return exitFailure
-	}
-	found, err := fetch(ctx, ref)
-	if err != nil {
+	if err := show(ctx, opts); err != nil {
 		fmt.Fprintf(stderr, "specto: %v\n", err)
 		return exitFailure
 	}
-	fmt.Fprintf(stdout, "%s  %s\n%d comments\n", found.Ref, found.Title, len(found.Comments))
 	return exitOK
+}
+
+func printPlain(ctx context.Context, stdout io.Writer, opts view.Options) error {
+	found, err := opts.Fetch(ctx)
+	if err != nil {
+		return err
+	}
+	doc := render.Ticket(found, render.Options{Width: plainWidth, Now: time.Now()})
+	for _, line := range doc.Lines {
+		if _, err := fmt.Fprintln(stdout, line.Text()); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func resolve(parsed ticket.Ref) (ticket.Ref, error) {

@@ -22,12 +22,13 @@ type result struct {
 func specto(t *testing.T, args ...string) result {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
-	code := run(context.Background(), args, &stdout, &stderr, func(_ context.Context, ref ticket.Ref) (ticket.Ticket, error) {
+	env := environment{stdout: &stdout, stderr: &stderr, fetch: func(_ context.Context, ref ticket.Ref) (ticket.Ticket, error) {
 		if ref.Number == 404 {
 			return ticket.Ticket{}, errors.New("cam/specto#404: not found")
 		}
-		return ticket.Ticket{Ref: ref, Title: "A title", Comments: make([]ticket.Comment, 3)}, nil
-	})
+		return ticket.Ticket{Ref: ref, Title: "A title", BodyHTML: "<p>The <em>body</em>.</p>"}, nil
+	}}
+	code := run(context.Background(), args, env)
 	return result{code, stdout.String(), stderr.String()}
 }
 
@@ -69,7 +70,7 @@ func TestExplicitTicket(t *testing.T) {
 	isolate(t)
 	for _, arg := range []string{"cam/specto#12", "https://github.com/cam/specto/pull/12"} {
 		got := specto(t, arg)
-		if got.code != 0 || got.stdout != "cam/specto#12  A title\n3 comments\n" || got.stderr != "" {
+		if got.code != 0 || !strings.Contains(got.stdout, "Open issue · cam/specto#12 ·") || !strings.Contains(got.stdout, "\nThe body.\n") || got.stderr != "" {
 			t.Errorf("specto %s = %+v", arg, got)
 		}
 	}
@@ -79,7 +80,7 @@ func TestNumberUsesFolderRemote(t *testing.T) {
 	isolate(t)
 	cloneOf(t, "git@github.com:cam/app.git")
 	got := specto(t, "12")
-	if got.code != 0 || !strings.HasPrefix(got.stdout, "cam/app#12  ") {
+	if got.code != 0 || !strings.Contains(got.stdout, " · cam/app#12 · ") {
 		t.Errorf("got %+v", got)
 	}
 }
@@ -89,7 +90,7 @@ func TestNumberUsesConfigBeforeFolderRemote(t *testing.T) {
 	cloneOf(t, "git@github.com:cam/app.git")
 	writeConfig(t, configDir, `{"tickets": {"*": "work-org/platform", "cam/app": "cam/app-tickets"}}`)
 	got := specto(t, "12")
-	if got.code != 0 || !strings.HasPrefix(got.stdout, "cam/app-tickets#12  ") {
+	if got.code != 0 || !strings.Contains(got.stdout, " · cam/app-tickets#12 · ") {
 		t.Errorf("got %+v", got)
 	}
 }
@@ -98,7 +99,7 @@ func TestNumberUsesGlobalOutsideRepository(t *testing.T) {
 	configDir := isolate(t)
 	writeConfig(t, configDir, `{"tickets": {"*": "work-org/platform"}}`)
 	got := specto(t, "12")
-	if got.code != 0 || !strings.HasPrefix(got.stdout, "work-org/platform#12  ") {
+	if got.code != 0 || !strings.Contains(got.stdout, " · work-org/platform#12 · ") {
 		t.Errorf("got %+v", got)
 	}
 }
@@ -112,6 +113,7 @@ func TestFailures(t *testing.T) {
 		stderr string
 	}{
 		{"no ticket", "", nil, 2, "usage: specto"},
+		{"demo with a ticket", "", []string{"--demo", "1"}, 2, "usage: specto"},
 		{"two tickets", "", []string{"1", "2"}, 2, "usage: specto"},
 		{"unknown flag", "", []string{"--nope"}, 2, "usage: specto"},
 		{"unreadable ticket", "", []string{"abc"}, 2, `cannot read "abc"`},
@@ -142,5 +144,18 @@ func TestHelpAndVersion(t *testing.T) {
 	version := specto(t, "--version")
 	if version.code != 0 || !strings.HasPrefix(version.stdout, "specto ") || version.stderr != "" {
 		t.Errorf("--version = %+v", version)
+	}
+}
+
+func TestDemoNeedsNoNetworkOrConfig(t *testing.T) {
+	isolate(t)
+	got := specto(t, "--demo")
+	if got.code != 0 || got.stderr != "" {
+		t.Fatalf("got code %d, stderr %q", got.code, got.stderr)
+	}
+	for _, want := range []string{"Rendering test ticket (kitchen sink)", "Heading one", "The last comment. Short."} {
+		if !strings.Contains(got.stdout, want) {
+			t.Errorf("output does not contain %q", want)
+		}
 	}
 }

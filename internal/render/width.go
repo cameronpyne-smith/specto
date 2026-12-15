@@ -56,3 +56,21 @@ func StringWidth(s string) int {
 	}
 	return total
 }
+
+func Truncate(s string, limit int) string {
+	if StringWidth(s) <= limit {
+		return s
+	}
+	if limit < 1 {
+		return ""
+	}
+	result, used := "", 0
+	for _, c := range clusters(s) {
+		if used+c.width > limit-1 {
+			break
+		}
+		result += c.text
+		used += c.width
+	}
+	return result + "…"
+}
