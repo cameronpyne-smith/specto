@@ -188,3 +188,36 @@ func TestViewerQuitsOnInterruptKey(t *testing.T) {
 	p.press("C-c")
 	p.wait("the viewer to exit", contains("exit:0"))
 }
+
+func TestPullRequestViewsInATerminal(t *testing.T) {
+	p := openPane(t, 110, 24, built(t)+" --demo pr")
+
+	p.wait("the demo pull request", contains("Open pull request · cameronpyne-smith/specto#2"))
+	p.wait("its checks", contains("✗ lint  CI · failed in 4s"))
+
+	p.press("Tab")
+	p.wait("the files view", contains("Files changed · 6 files · +2407 −17"))
+	p.press("]", "n")
+	rows := p.wait("the first hunk", func(rows []string) bool { return strings.HasPrefix(rows[0], " @@ -8,17 +8,21 @@") })
+	if !strings.Contains(last(rows), "file 1/6") {
+		t.Errorf("status row %q", last(rows))
+	}
+
+	p.press("Tab")
+	p.wait("the conversation again", contains("rendering-test-pr → main"))
+	p.press("l")
+	p.wait("the links list", contains("› #1 Rendering test ticket (kitchen sink) · issue, open"))
+	p.press("Enter")
+	rows = p.wait("the linked ticket", contains("Open issue · cameronpyne-smith/specto#1"))
+	if !strings.HasPrefix(last(rows), " ← 1 · cameronpyne-smith/specto#1") {
+		t.Errorf("status row %q", last(rows))
+	}
+	p.press("BSpace")
+	p.wait("the pull request again", contains("Open pull request · cameronpyne-smith/specto#2"))
+
+	p.press("/", "w", "a", "r", "d", "e", "n", "Enter")
+	rows = p.wait("a search", func(rows []string) bool { return strings.HasPrefix(last(rows), " /warden ") })
+	if !strings.Contains(strings.Join(rows[:len(rows)-1], "\n"), "warden") {
+		t.Errorf("no match on screen:\n%s", strings.Join(rows, "\n"))
+	}
+}
