@@ -26,7 +26,7 @@ import (
 var version = "dev"
 
 const usage = `usage: specto <ticket>
-       specto pr [number]
+       specto pr [pull request]
 
 A ticket is one of:
   123                                        number, repository worked out from
@@ -37,7 +37,8 @@ A ticket is one of:
   https://github.com/owner/repo/issues/123   issue or pull request address
 
 specto pr shows the pull request of the branch checked out in this folder;
-specto pr 45 shows pull request 45 of this folder's repository.
+specto pr 45 shows pull request 45 of this folder's repository. A pull request
+that names its repository (specto pr api#45) is opened from there.
 
 options:
   --demo      show a built-in sample ticket, without using the network;
@@ -138,12 +139,11 @@ func run(ctx context.Context, args []string, env environment) int {
 	case *showDemo && (flags.NArg() == 0 || (flags.NArg() == 1 && flags.Arg(0) == "pr")):
 	case pullRequest && flags.NArg() == 1:
 	case pullRequest && flags.NArg() == 2:
-		number, err := ticket.Parse(flags.Arg(1))
-		if err != nil || number.Repo != (ticket.Repo{}) {
-			fmt.Fprintf(stderr, "specto: %q is not a pull request number\n", flags.Arg(1))
+		var err error
+		if parsed, err = ticket.Parse(flags.Arg(1)); err != nil {
+			fmt.Fprintf(stderr, "specto: %v\n", err)
 			return exitUsage
 		}
-		parsed.Number = number.Number
 	case !*showDemo && !pullRequest && flags.NArg() == 1:
 		var err error
 		if parsed, err = ticket.Parse(flags.Arg(0)); err != nil {
@@ -220,7 +220,7 @@ func run(ctx context.Context, args []string, env environment) int {
 
 func resolve(parsed ticket.Ref, pullRequest bool, cfg config.Config) (ref ticket.Ref, branch string, err error) {
 	folder := func() (ticket.Repo, error) { return gitrepo.Detect("") }
-	if !pullRequest {
+	if !pullRequest || parsed.Repo != (ticket.Repo{}) {
 		ref, err = ticket.Resolve(parsed, cfg.Tickets, folder)
 		return ref, "", err
 	}

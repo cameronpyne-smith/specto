@@ -187,6 +187,13 @@ func TestPullRequestOfThisFolder(t *testing.T) {
 		t.Errorf("pr 45: %+v", got)
 	}
 
+	for _, named := range []string{"Api#45", "other/api#45", "https://github.com/other/api/pull/45"} {
+		want := map[bool]string{true: " · work-org/Api#45 · ", false: " · other/api#45 · "}[named == "Api#45"]
+		if got := specto(t, "pr", named); got.code != 0 || !strings.Contains(got.stdout, want) {
+			t.Errorf("pr %s: %+v", named, got)
+		}
+	}
+
 	checkout := func(branch string) {
 		if out, err := exec.Command("git", "symbolic-ref", "HEAD", "refs/heads/"+branch).CombinedOutput(); err != nil {
 			t.Fatalf("git: %v\n%s", err, out)
@@ -207,7 +214,7 @@ func TestPullRequestCommandFailures(t *testing.T) {
 	if got := specto(t, "pr"); got.code != 1 || !strings.Contains(got.stderr, "not inside a git repository") {
 		t.Errorf("outside a repository: %+v", got)
 	}
-	for _, args := range [][]string{{"pr", "x"}, {"pr", "cam/app#4"}, {"pr", "4", "5"}} {
+	for _, args := range [][]string{{"pr", "x"}, {"pr", "4", "5"}} {
 		if got := specto(t, args...); got.code != 2 {
 			t.Errorf("specto %v: %+v", args, got)
 		}
