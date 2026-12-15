@@ -13,5 +13,5 @@ func (k Keeper) OnDuty(hour int) bool {
 }
 
 func (k Keeper) Greeting() string {
-	return "Keeper " + k.Name + " reporting"
+	return "Keeper " + k.Name + " reporting for the " + k.Shift + " shift"
 }
